@@ -42,7 +42,7 @@ capture() {
 
 capture "build-properties" sh -c 'for p in ro.build.fingerprint ro.build.version.release ro.build.version.sdk ro.build.version.security_patch ro.product.device ro.product.model ro.product.board ro.board.platform ro.boot.hardware ro.hardware ro.build.type ro.build.tags; do echo "== $p =="; getprop "$p"; done'
 capture "kernel-release" uname -a
-capture "cpuinfo" cat /proc/cpuinfo
+capture "cpuinfo" sh -c 'grep -E "^(processor|BogoMIPS|Features|CPU implementer|CPU architecture|CPU variant|CPU part|CPU revision|Hardware)" /proc/cpuinfo'
 capture "meminfo" cat /proc/meminfo
 capture "vmstat" cat /proc/vmstat
 capture "swaps" cat /proc/swaps
