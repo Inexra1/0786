@@ -34,8 +34,7 @@ capture() {
 {
   echo "Novamp OS — Phase 2.5 read-only baseline"
   echo "Host capture time: $(date -Is 2>/dev/null || date)"
-  echo "ADB device:"
-  adb devices -l
+  echo "ADB device: authorized device connected (serial intentionally not recorded)"
   echo
   echo "No device writes are performed by this script."
 } > "$OUT/README.txt"
