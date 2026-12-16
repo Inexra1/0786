@@ -40,7 +40,7 @@ capture() {
   echo "No device writes are performed by this script."
 } > "$OUT/README.txt"
 
-capture "build-properties" getprop
+capture "build-properties" sh -c 'for p in ro.build.fingerprint ro.build.version.release ro.build.version.sdk ro.build.version.security_patch ro.product.device ro.product.model ro.product.board ro.board.platform ro.boot.hardware ro.hardware ro.build.type ro.build.tags; do echo "== $p =="; getprop "$p"; done'
 capture "kernel-release" uname -a
 capture "cpuinfo" cat /proc/cpuinfo
 capture "meminfo" cat /proc/meminfo
