@@ -98,7 +98,7 @@ Verified directly from `aosp-mirror/platform_build` (`android-9.0.0_r46`, `andro
 | Setting / Package | Android 9 (`r46`) | Android 10 (`r41`) | Android 11 (`r32`) | Impact on Novamp OS |
 |---|---|---|---|---|
 | `ro.config.low_ram=true` | Yes (inline) | Yes (`go_defaults_common.prop`) | Yes (`go_defaults_common.prop`) | Activates low-RAM framework policies (see Section 3.2). |
-| `go_defaults_512.mk/.prop` | Inline in `go_defaults.mk` | Separate? (Phase 1) | Yes (`ro.lmk.medium=700`, `dalvik.vm.madvise-random=true`) | **Do NOT use 512 MB profile** on a 4 GB appliance — `madvise-random` and `medium=700` are tuned for 512 MB phones. |
+| `go_defaults_512.mk/.prop` | Inline in `go_defaults.mk` | Present (`go_defaults_512.*`, see Phase 1) | Yes (`ro.lmk.medium=700`, `dalvik.vm.madvise-random=true`) | **Do NOT use 512 MB profile** on a 4 GB appliance — `madvise-random` and `medium=700` are tuned for 512 MB phones. |
 | `InProcessNetworkStack` | No | Yes | Yes (+ `com.android.tethering.inprocess`) | Saves a separate network-stack process (`~15–30 MiB` `[ESTIMATE]`). **Good to keep.** |
 | `CellBroadcast*Platform` | No | No | Yes (`App` + `ServiceModule`) | Unneeded on a Wi-Fi-only AI appliance; omit in custom config. |
 | `TARGET_VNDK_USE_CORE_VARIANT := true` | No | No | **Yes** | Deduplicates VNDK vs core shared libs — saves RAM & storage! |
@@ -186,7 +186,7 @@ Verified directly from AOSP source:
 
 ### 3.7 SELinux & Required Kernel Changes Summary
 - Both `lineage-17.1` and `lineage-18.1` run **enforcing SELinux** using `device/qcom/sepolicy-legacy-um/SEPolicy.mk` + `sdm660-common/sepolicy/{vendor,public,private}` `[VERIFIED]`.
-- Keep SELinux **enforcing** in appliance builds; add narrow policy rules only if Novamp runs a standalone native daemon (outside an app UID) that binds LAN sockets, reads model files, or sets `oom_score_adj`. Running the AI orchestrator inside a dedicated privileged/system-signed or normal Android app hosting a Foreground Service avoids most custom SELinux work (see Section 4.3).
+- Keep SELinux **enforcing** in appliance builds; add narrow policy rules only if Novamp runs a standalone native daemon (outside an app UID) that binds LAN sockets, reads model files, or sets `oom_score_adj`. Running the AI orchestrator inside a dedicated privileged/system-signed or normal Android app hosting a Foreground Service avoids most custom SELinux work (see Section 4.2).
 - **Minimal kernel change checklist for Phase 3.5 (no PSI/`pidfd`/eBPF):**
   - Check existing `CONFIG_MEMCG` dependencies (`CONFIG_CGROUPS=y` already expected on Android 4.4 — verify via `/proc/config.gz`).
   - Toggle `CONFIG_MEMCG=y`, `CONFIG_MEMCG_SWAP=y`, `CONFIG_ANDROID_LOW_MEMORY_KILLER=n` **on a test branch only**, verifying `sepolicy` allows `lmkd` access to `/dev/memcg`.
