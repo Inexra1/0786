@@ -17,15 +17,15 @@ Capture a reproducible, read-only snapshot of the actual Redmi Note 6 Pro before
 
 Run from the repository root:
 
-\`\`\`bash
+```bash
 bash tools/capture-device-baseline.sh
-\`\`\`
+```
 
-The script creates a timestamped folder under device-baselines/ on the computer. It does not write to the phone.
+The script creates a timestamped folder under device-baselines/ on the computer. It does not write to the phone. The build-property capture is allowlisted rather than dumping every property, reducing accidental collection of serial numbers and other identifiers. Review logs before sharing them.
 
 ## Captures
 
-- Build fingerprint, Android release, SDK, security patch, product/device/board properties.
+- Allowlisted build fingerprint, Android release, SDK, security patch, product/device/board properties (not the full property database).
 - Kernel release, architecture and CPU feature flags.
 - /proc/meminfo, /proc/vmstat, /proc/swaps, and memory-zone summary.
 - ZRAM block and sysfs status where readable.
