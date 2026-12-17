@@ -6,7 +6,8 @@ A dependency-free Rust memory-admission policy crate for the future Novamp model
 
 - Computes projected peak from explicit profile inputs: resident model pages, runtime/allocator overhead, KV-cache bytes per token, and inference scratch memory.
 - Rejects contexts larger than the profile's validated maximum.
-- Uses a timestamped platform memory snapshot and rejects stale measurements.
+- Parses Linux/Android `/proc/meminfo` `MemAvailable` into bytes without reading files itself.
+- Uses a timestamped platform memory snapshot and rejects stale or future-dated measurements.
 - Requires configured post-load headroom.
 - Uses checked arithmetic and rejects overflow rather than wrapping.
 - Associates a profile with the scheduler's model kind.
@@ -15,6 +16,8 @@ A dependency-free Rust memory-admission policy crate for the future Novamp model
 
 ```sh
 cargo test --manifest-path components/novamp-runtime/Cargo.toml
+
+The current suite contains 15 unit tests.
 ```
 
 ## Critical limits
