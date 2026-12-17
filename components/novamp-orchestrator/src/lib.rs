@@ -5,6 +5,7 @@
 //! It still does not load files, run inference, or enforce operating-system RAM limits.
 
 use novamp_controller::{plan_request, ExecutionPlan, RequestContext, Specialist};
+use novamp_runtime::{AdmissionRejection, BackendError, MemoryPolicy, MemorySnapshot, ModelBackend, ModelProfile};
 use novamp_scheduler::{
     CancelResult, ClientClass, EnqueueError, Job, LifecycleError, ModelKind, ModelLifecycle,
     ModelState, ScheduleError, Scheduler,
@@ -16,6 +17,17 @@ pub enum OrchestrationError {
     Lifecycle(LifecycleError),
     Schedule(ScheduleError),
     ModelInUse,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExecutionError {
+    NoQueuedJob,
+    ProfileModelMismatch { queued: ModelKind, profile: ModelKind },
+    Admission(AdmissionRejection),
+    Backend(BackendError),
+    Orchestration(OrchestrationError),
+    ModelUnavailable(ModelState),
+    ActiveJobLost(u64),
 }
 
 impl From<EnqueueError> for OrchestrationError {
@@ -58,6 +70,74 @@ impl Orchestrator {
     pub fn queued_len(&self) -> usize { self.scheduler.queued_len() }
     pub fn active_job(&self) -> Option<novamp_scheduler::ActiveJob> { self.scheduler.active() }
     pub fn model_state(&self) -> ModelState { self.lifecycle.state() }
+
+    pub fn next_required_model(&self) -> Option<ModelKind> {
+        self.scheduler.next_required_model()
+    }
+
+    pub fn mark_model_failed(&mut self) -> Result<(), OrchestrationError> {
+        self.lifecycle.mark_failed()?;
+        Ok(())
+    }
+
+    /// Executes one queued job through a concrete backend.
+    ///
+    /// The caller must supply a fresh memory snapshot and a timestamp from the
+    /// same monotonic clock. Profiles must contain measured values for the
+    /// exact model/runtime/device. This method serializes load, inference and
+    /// unload through the orchestrator's single-model lifecycle; it does not
+    /// make memory admission a hard reservation.
+    pub fn execute_next<B: ModelBackend>(
+        &mut self,
+        backend: &mut B,
+        policy: MemoryPolicy,
+        profile: &ModelProfile,
+        context_tokens: u32,
+        snapshot: MemorySnapshot,
+        now_ms: u64,
+        input: &str,
+    ) -> Result<String, ExecutionError> {
+        let model = self.scheduler.next_required_model().ok_or(ExecutionError::NoQueuedJob)?;
+        if profile.model != model {
+            return Err(ExecutionError::ProfileModelMismatch { queued: model, profile: profile.model });
+        }
+
+        match self.lifecycle.state() {
+            ModelState::Ready(resident) if resident != model => {
+                self.begin_model_unload().map_err(ExecutionError::Orchestration)?;
+                if let Err(error) = backend.unload(resident) {
+                    let _ = self.mark_model_failed();
+                    return Err(ExecutionError::Backend(error));
+                }
+                self.mark_model_unloaded().map_err(ExecutionError::Orchestration)?;
+            }
+            ModelState::Unloaded => {}
+            ModelState::Ready(_) => {}
+            state => return Err(ExecutionError::ModelUnavailable(state)),
+        }
+
+        if self.lifecycle.state() == ModelState::Unloaded {
+            policy.evaluate(profile, context_tokens, snapshot, now_ms)
+                .map_err(ExecutionError::Admission)?;
+            self.begin_model_load(model).map_err(ExecutionError::Orchestration)?;
+            if let Err(error) = backend.load(model) {
+                let _ = self.mark_model_failed();
+                return Err(ExecutionError::Backend(error));
+            }
+            self.mark_model_ready(model).map_err(ExecutionError::Orchestration)?;
+        } else {
+            policy.evaluate_resident(profile, context_tokens, snapshot, now_ms)
+                .map_err(ExecutionError::Admission)?;
+        }
+
+        let job = self.start_next().map_err(ExecutionError::Orchestration)?;
+        let result = backend.infer(job.model, input);
+        let finished = self.finish_active(job.id);
+        if !finished {
+            return Err(ExecutionError::ActiveJobLost(job.id));
+        }
+        result.map_err(ExecutionError::Backend)
+    }
 
     pub fn begin_model_load(&mut self, model: ModelKind) -> Result<(), OrchestrationError> {
         self.lifecycle.begin_load(model)?;
