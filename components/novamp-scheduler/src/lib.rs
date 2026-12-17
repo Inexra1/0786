@@ -60,7 +60,7 @@ impl ModelLifecycle {
     }
     pub fn mark_failed(&mut self) -> Result<(), LifecycleError> {
         self.state = match self.state {
-            ModelState::Loading(model) | ModelState::Ready(model) => ModelState::Failed(model),
+            ModelState::Loading(model) | ModelState::Ready(model) | ModelState::Unloading(model) => ModelState::Failed(model),
             _ => return Err(LifecycleError::InvalidTransition),
         };
         Ok(())
