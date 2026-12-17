@@ -26,7 +26,7 @@ capture() {
   {
     echo "# Command: adb shell $*"
     echo "# Captured: $(date -Is 2>/dev/null || date)"
-    adb shell "$@" 2>&1
+    adb shell "$@" </dev/null 2>&1
     echo
   } > "$OUT/$name.txt"
 }
@@ -41,7 +41,7 @@ capture_script() {
   {
     echo "# Command: adb shell sh -c <quoted script>"
     echo "# Captured: $(date -Is 2>/dev/null || date)"
-    adb shell "sh -c $quoted" 2>&1
+    adb shell "sh -c $quoted" </dev/null 2>&1
     echo
   } > "$OUT/$name.txt"
 }
