@@ -15,6 +15,10 @@ Capture a reproducible, read-only snapshot of the actual Redmi Note 6 Pro before
 5. Do not run this while flashing, updating, or changing recovery/firmware.
 6. If a command reports permission denied or a file is unavailable, preserve that result. Do not root the phone or change permissions to obtain it.
 
+### Windows 10 host
+
+The capture script requires Bash. On Windows 10, use Git Bash (not PowerShell or Command Prompt) and make sure `adb.exe` from Android Platform Tools is on the Git Bash `PATH`. Open Git Bash in the repository folder, confirm `adb devices` shows the phone as `device`, then run the command below. Do not proceed if the device is listed as `unauthorized` or `offline`.
+
 Run from the repository root:
 
 ```bash
