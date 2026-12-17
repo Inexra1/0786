@@ -8,3 +8,4 @@ description = "Connects Novamp request planning to bounded scheduling and guarde
 [dependencies]
 novamp-controller = { path = "../novamp-controller" }
 novamp-scheduler = { path = "../novamp-scheduler" }
+novamp-runtime = { path = "../novamp-runtime" }
