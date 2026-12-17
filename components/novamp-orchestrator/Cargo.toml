@@ -1,0 +1,10 @@
+[package]
+name = "novamp-orchestrator"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Connects Novamp request planning to bounded scheduling and guarded model lifecycle"
+
+[dependencies]
+novamp-controller = { path = "../novamp-controller" }
+novamp-scheduler = { path = "../novamp-scheduler" }
