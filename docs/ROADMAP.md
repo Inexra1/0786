@@ -13,10 +13,12 @@ This roadmap is gated: a phase is complete only when its acceptance checks pass 
 ## Phase 1 — Device and Android foundation
 
 - Inspect exact tulip partition table, boot/recovery layout, vendor image, firmware, kernel source/config, and Treble status.
-- Confirm a reproducible Android 9 / API 28 build and device-specific boot path.
-- Build a minimal system with working boot, display, touch, storage, Wi-Fi, USB/ADB, audio, and thermal reporting.
-- Test recovery and rollback before changing the daily-use installation.
-- Consider Android 10 Go only if a required dependency cannot be supported on API 28.
+- Complete the read-only physical-device baseline and confirm the exact tulip variant, partition layout, kernel configuration, current firmware, and recovery/restore path.
+- Treat Android 10 / API 29 on LineageOS 17.1 as the provisional first build candidate; retain Android 11 / API 30 on LineageOS 18.1 as the close alternative and Android 9 / API 28 as fallback.
+- Confirm lawful local access to all required proprietary donor files and the build-host capacity before syncing/building.
+- Build a minimal GApps-free system first, preserving the stock kernel LMK configuration for initial bring-up.
+- Verify boot, display, touch, storage, Wi-Fi, USB/ADB, audio, camera, sensors, charging, SELinux, and thermal reporting in a controlled test plan.
+- Test recovery and rollback before any installation attempt. Do not flash until a complete backup and restore path are verified.
 
 **Exit:** repeatable build and successful physical-device smoke tests. No assumption based solely on generic Treble support.
 
