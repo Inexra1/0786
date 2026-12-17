@@ -78,3 +78,40 @@ The Android 10 / LineageOS 17.1 candidate remains the provisional first build ta
 - LineageOS branch-specific Java/Python guidance: https://lineageos.github.io/lineage_wiki/devices/shiba/build/
 - AOSP host requirements (current branches; context only): https://source.android.com/docs/setup/start/requirements
 - Project-specific branch/source comparison: ANDROID-10-11-SOURCE-AUDIT.md
+
+
+## 7. Source-level build configuration cross-check
+
+The official LineageOS manifests and the pinned tulip device/common source snapshots were inspected after the initial host inventory.
+
+| Item | Android 10 candidate | Android 11 alternative |
+|---|---|---|
+| Lineage manifest branch | lineage-17.1 | lineage-18.1 |
+| AOSP base tag declared by manifest | android-10.0.0_r41 | android-11.0.0_r46 |
+| Bundled JDK project in manifest | prebuilts/jdk/jdk9 | prebuilts/jdk/jdk11 |
+| Python baseline | Python 3 | Python 3 |
+| Kernel compiler selection in tulip common BoardConfig | TARGET_KERNEL_CLANG_COMPILE=true | TARGET_KERNEL_CLANG_COMPILE=true |
+| Target architecture | ARM64 / armv8-a, with 32-bit ARM secondary target | ARM64 / armv8-a, with 32-bit ARM secondary target |
+
+The manifest also includes the Linux x86 Clang prebuilts project. This and the common BoardConfig flag mean the device kernel build is configured to use the Android source tree's Clang toolchain, rather than relying on a separately installed ARM GCC cross-compiler. Host-side build utilities and any host compiler requirements still need to be satisfied.
+
+The branch-specific device BoardConfig files differ in vendor configuration handling: Android 10 uses optional includes for the shared and device vendor BoardConfig files, while Android 11 uses mandatory includes. Therefore, missing extracted vendor configuration may be reported at a different stage. This reinforces that vendor extraction must use the matching branch helper and complete donor set.
+
+### Exact references inspected
+
+- Android 10 manifest: LineageOS/android, lineage-17.1, default.xml blob SHA `9b7c9e24cd7de730302193856503bd020893a23d`; AOSP base tag `android-10.0.0_r41`.
+- Android 11 manifest: LineageOS/android, lineage-18.1, default.xml blob SHA `3177cdd21d8354ee5b6e6de5f63a162e00b27fbc`; AOSP base tag `android-11.0.0_r46`.
+- Android 10 build environment script: LineageOS/android_build, lineage-17.1, envsetup.sh blob SHA `29406ecb6d140b6cd91cfa20bc0cdf59ddf16393`.
+- Android 11 build environment script: LineageOS/android_build, lineage-18.1, envsetup.sh blob SHA `47ae6f14648a9263bea185b9b92b4e929f3791cd`.
+- Shared Clang configuration file has blob SHA `28a75ecd07ce6dfa491ad650e2958c4b7d85bf18` in both inspected android_build branches.
+- Tulip/common BoardConfig snapshots are pinned in ANDROID-10-11-SOURCE-AUDIT.md. Their shared BoardConfig blob SHAs are `9e6a0eec778a752911d2248f37280960f3f13eae` (Android 10) and `f5fdd059366e3e18b1f71255b4f0ad46b451c1f3` (Android 11).
+
+The manifest blob SHAs identify the exact XML content inspected, but the full Repo manifest snapshot and all resolved subproject commit IDs have not yet been frozen as a build lockfile. The branch names are mutable. Before a reproducible build, export and archive the resolved manifest (for example, Repo's manifest revision listing) and preserve the exact revisions used.
+
+### Remaining toolchain checks
+
+- [ ] Resolve and record the exact Clang prebuilt project revision and compiler version from the frozen manifest.
+- [ ] Verify the selected JDK after sourcing the branch's build environment; do not rely on the host's default Java.
+- [ ] Confirm the host GCC, linker, libc, and 32-bit compatibility-library versions against the selected build container/OS.
+- [ ] Run environment initialization and a small host-tool build before starting the full device build.
+- [ ] Keep Android 10 and Android 11 build workspaces separate; do not share output directories or extracted vendor trees between branches.
