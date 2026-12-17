@@ -273,6 +273,19 @@ mod tests {
         let mut p = profile(); p.model = ModelKind::Vision;
         assert_eq!(policy().evaluate(&p, 100, snapshot(2_000), 5_100).unwrap().model, ModelKind::Vision);
     }
+
+    #[test]
+    fn resident_admission_does_not_double_count_model_memory() {
+        let decision = policy().evaluate_resident(&profile(), 100, snapshot(1_000), 5_100).unwrap();
+        assert_eq!(decision.projected_peak_bytes, 500);
+        assert_eq!(decision.required_available_bytes, 1_000);
+    }
+
+    #[test]
+    fn resident_admission_rejects_insufficient_incremental_memory() {
+        assert_eq!(policy().evaluate_resident(&profile(), 100, snapshot(999), 5_100),
+            Err(AdmissionRejection::InsufficientAvailableMemory { available_bytes: 999, required_bytes: 1_000 }));
+    }
 }
 
 

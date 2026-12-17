@@ -361,4 +361,20 @@ mod tests {
         assert_eq!(o.active_job(), None);
         assert_eq!(o.model_state(), ModelState::Ready(ModelKind::General));
     }
+
+    #[test]
+    fn unload_failure_marks_resident_model_failed_and_does_not_load_next() {
+        let mut o = Orchestrator::new(3);
+        let mut backend = MockBackend::new();
+        o.submit(1, ClientClass::Primary, "Explain this", RequestContext::default()).unwrap();
+        o.execute_next(&mut backend, test_policy(), &test_profile(ModelKind::General),
+            10, test_snapshot(2_000), 101, "first").unwrap();
+        o.submit(2, ClientClass::Primary, "Solve equation", RequestContext::default()).unwrap();
+        backend.fail_on = Some(novamp_runtime::BackendOperation::Unload);
+        let error = o.execute_next(&mut backend, test_policy(), &test_profile(ModelKind::Mathematics),
+            10, test_snapshot(2_000), 102, "second").unwrap_err();
+        assert!(matches!(error, ExecutionError::Backend(BackendError { operation: novamp_runtime::BackendOperation::Unload, .. })));
+        assert_eq!(o.model_state(), ModelState::Failed(ModelKind::General));
+        assert_eq!(backend.calls, vec!["load:General", "infer:General:first", "unload:General"]);
+    }
 }
