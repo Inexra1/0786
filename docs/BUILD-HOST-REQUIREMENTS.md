@@ -115,3 +115,33 @@ The manifest blob SHAs identify the exact XML content inspected, but the full Re
 - [ ] Confirm the host GCC, linker, libc, and 32-bit compatibility-library versions against the selected build container/OS.
 - [ ] Run environment initialization and a small host-tool build before starting the full device build.
 - [ ] Keep Android 10 and Android 11 build workspaces separate; do not share output directories or extracted vendor trees between branches.
+
+
+## 8. Reproducible source lock procedure
+
+A source lockfile cannot be truthfully generated from web-visible branch manifests alone. It must be generated from the actual, successfully synced source workspace, because Repo resolves many individual project revisions and may also combine local manifests.
+
+Once a build host is approved and the selected branch has completed a clean sync:
+
+1. Record the manifest branch and the exact Repo tool version:
+   `repo version`
+2. Record the manifest repository commit and active manifest configuration:
+   `git -C .repo/manifests rev-parse HEAD`
+   `repo manifest -o manifest-resolved.xml`
+3. Generate a revision-locked manifest:
+   `repo manifest -r -o manifest-lock.xml`
+4. Record the complete project revision list as an independent audit trail:
+   `repo forall -c 'printf "%s %s %s\\n" "$REPO_PROJECT" "$REPO_PATH" "$(git rev-parse HEAD)"'`
+5. Save the outputs, Repo version, branch name, host OS details, and build environment summary together as a dated build-input record. Review local manifests before exporting; the resolved manifest includes them by default.
+6. Verify that the lock manifest contains the expected tulip, sdm660-common, kernel, Clang, and JDK projects at the expected revisions.
+7. Preserve the lockfile unchanged for the build. Do not re-run `repo sync` against mutable branch heads and then describe the new workspace as the same source snapshot.
+
+Repo's own manifest documentation states that `repo manifest -o` exports the combined manifest and that `-r` writes each project's current commit hash, producing a revision-locked manifest. This is the correct way to capture the resolved checkout, rather than guessing project SHAs from the top-level manifest.
+
+### What can be pinned before a source checkout exists
+
+- The top-level LineageOS manifest branch and manifest XML blob SHA are recorded above.
+- The AOSP base tag declared by each branch is recorded above.
+- The tulip, common-device, and kernel source commits are recorded in the source audit.
+- The exact resolved Clang prebuilt, JDK, build-tools, and all other project commits remain **pending** until Repo has synced the selected branch.
+- No source lockfile is claimed to exist yet.
