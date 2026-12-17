@@ -39,6 +39,7 @@ See:
 - [Model and runtime evaluation](docs/MODEL-STACK.md)
 - [Build host requirements](docs/BUILD-HOST-REQUIREMENTS.md)
 - [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
+- [Product package plan](docs/PRODUCT-PACKAGE-PLAN.md)
 
 ## Working principles
 
