@@ -1,0 +1,185 @@
+//! Small orchestration boundary joining request classification and scheduling.
+//!
+//! This crate owns the scheduler and model lifecycle together so callers cannot
+//! independently unload a model while an inference job using it is active.
+//! It still does not load files, run inference, or enforce operating-system RAM limits.
+
+use novamp_controller::{plan_request, ExecutionPlan, RequestContext, Specialist};
+use novamp_scheduler::{
+    CancelResult, ClientClass, EnqueueError, Job, LifecycleError, ModelKind, ModelLifecycle,
+    ModelState, ScheduleError, Scheduler,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrchestrationError {
+    Enqueue(EnqueueError),
+    Lifecycle(LifecycleError),
+    Schedule(ScheduleError),
+    ModelInUse,
+}
+
+impl From<EnqueueError> for OrchestrationError {
+    fn from(value: EnqueueError) -> Self { Self::Enqueue(value) }
+}
+impl From<LifecycleError> for OrchestrationError {
+    fn from(value: LifecycleError) -> Self { Self::Lifecycle(value) }
+}
+impl From<ScheduleError> for OrchestrationError {
+    fn from(value: ScheduleError) -> Self { Self::Schedule(value) }
+}
+
+/// Owns both pieces of mutable runtime policy; do not split these into
+/// independently managed objects.
+pub struct Orchestrator {
+    scheduler: Scheduler,
+    lifecycle: ModelLifecycle,
+}
+
+impl Orchestrator {
+    pub fn new(queue_capacity: usize) -> Self {
+        Self { scheduler: Scheduler::new(queue_capacity), lifecycle: ModelLifecycle::default() }
+    }
+
+    /// Classify and enqueue a request. Document retrieval currently uses the
+    /// general language model plus a retrieval step, not a separate model kind.
+    pub fn submit(
+        &mut self,
+        id: u64,
+        client: ClientClass,
+        text: &str,
+        context: RequestContext,
+    ) -> Result<ExecutionPlan, OrchestrationError> {
+        let plan = plan_request(text, context);
+        let job = Job { id, client, model: model_for_specialist(plan.specialist) };
+        self.scheduler.enqueue(job)?;
+        Ok(plan)
+    }
+
+    pub fn queued_len(&self) -> usize { self.scheduler.queued_len() }
+    pub fn active_job(&self) -> Option<novamp_scheduler::ActiveJob> { self.scheduler.active() }
+    pub fn model_state(&self) -> ModelState { self.lifecycle.state() }
+
+    pub fn begin_model_load(&mut self, model: ModelKind) -> Result<(), OrchestrationError> {
+        self.lifecycle.begin_load(model)?;
+        Ok(())
+    }
+
+    pub fn mark_model_ready(&mut self, model: ModelKind) -> Result<(), OrchestrationError> {
+        self.lifecycle.mark_ready(model)?;
+        Ok(())
+    }
+
+    /// Refuses to begin unloading while an active job is using this model.
+    pub fn begin_model_unload(&mut self) -> Result<(), OrchestrationError> {
+        if let Some(active) = self.scheduler.active() {
+            if self.lifecycle.state() == ModelState::Ready(active.job.model) {
+                return Err(OrchestrationError::ModelInUse);
+            }
+        }
+        self.lifecycle.begin_unload()?;
+        Ok(())
+    }
+
+    /// Call only after the platform runtime confirms the model is actually unloaded.
+    pub fn mark_model_unloaded(&mut self) -> Result<(), OrchestrationError> {
+        self.lifecycle.mark_unloaded()?;
+        Ok(())
+    }
+
+    pub fn start_next(&mut self) -> Result<Job, OrchestrationError> {
+        Ok(self.scheduler.start_next(&self.lifecycle)?)
+    }
+
+    pub fn finish_active(&mut self, id: u64) -> bool { self.scheduler.finish_active(id) }
+    pub fn cancel(&mut self, id: u64) -> CancelResult { self.scheduler.cancel(id) }
+}
+
+fn model_for_specialist(specialist: Specialist) -> ModelKind {
+    match specialist {
+        Specialist::GeneralLanguage | Specialist::DocumentRetrieval => ModelKind::General,
+        Specialist::Mathematics => ModelKind::Mathematics,
+        Specialist::Ocr => ModelKind::Ocr,
+        Specialist::VisionLanguage => ModelKind::Vision,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ready(orchestrator: &mut Orchestrator, model: ModelKind) {
+        orchestrator.begin_model_load(model).unwrap();
+        orchestrator.mark_model_ready(model).unwrap();
+    }
+
+    #[test]
+    fn general_request_is_classified_and_scheduled() {
+        let mut o = Orchestrator::new(4);
+        let plan = o.submit(1, ClientClass::Primary, "Explain photosynthesis", RequestContext::default()).unwrap();
+        assert_eq!(plan.specialist, Specialist::GeneralLanguage);
+        ready(&mut o, ModelKind::General);
+        assert_eq!(o.start_next().unwrap().model, ModelKind::General);
+    }
+
+    #[test]
+    fn maths_request_maps_to_math_model() {
+        let mut o = Orchestrator::new(4);
+        let plan = o.submit(1, ClientClass::Primary, "Solve this equation", RequestContext::default()).unwrap();
+        assert_eq!(plan.specialist, Specialist::Mathematics);
+        ready(&mut o, ModelKind::Mathematics);
+        assert_eq!(o.start_next().unwrap().model, ModelKind::Mathematics);
+    }
+
+    #[test]
+    fn pdf_request_maps_to_general_model_and_keeps_retrieval_plan() {
+        let mut o = Orchestrator::new(4);
+        let plan = o.submit(1, ClientClass::Primary, "Summarise this file", RequestContext { has_pdf: true, has_image: false }).unwrap();
+        assert!(plan.retrieve_documents);
+        ready(&mut o, ModelKind::General);
+        assert_eq!(o.start_next().unwrap().model, ModelKind::General);
+    }
+
+    #[test]
+    fn image_question_maps_to_vision_model() {
+        let mut o = Orchestrator::new(4);
+        let plan = o.submit(1, ClientClass::Primary, "Explain this diagram", RequestContext { has_pdf: false, has_image: true }).unwrap();
+        assert_eq!(plan.specialist, Specialist::VisionLanguage);
+        ready(&mut o, ModelKind::Vision);
+        assert_eq!(o.start_next().unwrap().model, ModelKind::Vision);
+    }
+
+    #[test]
+    fn text_extraction_maps_to_ocr_model() {
+        let mut o = Orchestrator::new(4);
+        let plan = o.submit(1, ClientClass::Primary, "Extract text", RequestContext::default()).unwrap();
+        assert_eq!(plan.specialist, Specialist::Ocr);
+        ready(&mut o, ModelKind::Ocr);
+        assert_eq!(o.start_next().unwrap().model, ModelKind::Ocr);
+    }
+
+    #[test]
+    fn cannot_unload_model_while_job_is_active() {
+        let mut o = Orchestrator::new(4);
+        o.submit(1, ClientClass::Primary, "Hello", RequestContext::default()).unwrap();
+        ready(&mut o, ModelKind::General);
+        o.start_next().unwrap();
+        assert_eq!(o.begin_model_unload(), Err(OrchestrationError::ModelInUse));
+        assert!(o.finish_active(1));
+        o.begin_model_unload().unwrap();
+    }
+
+    #[test]
+    fn unsupported_model_readiness_does_not_start_job() {
+        let mut o = Orchestrator::new(4);
+        o.submit(1, ClientClass::Primary, "Solve equation", RequestContext::default()).unwrap();
+        ready(&mut o, ModelKind::General);
+        assert_eq!(o.start_next(), Err(OrchestrationError::Schedule(ScheduleError::ModelNotReady)));
+    }
+
+    #[test]
+    fn duplicate_job_id_is_rejected_across_submissions() {
+        let mut o = Orchestrator::new(4);
+        o.submit(9, ClientClass::Primary, "Hello", RequestContext::default()).unwrap();
+        assert_eq!(o.submit(9, ClientClass::Secondary, "Solve equation", RequestContext::default()), Err(OrchestrationError::Enqueue(EnqueueError::DuplicateId)));
+    }
+}
