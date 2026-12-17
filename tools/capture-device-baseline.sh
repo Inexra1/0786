@@ -31,6 +31,21 @@ capture() {
   } > "$OUT/$name.txt"
 }
 
+# adb shell joins remote arguments into a command string. Quote the complete
+# script explicitly so sh -c receives it as exactly one argument.
+capture_script() {
+  local name="$1"
+  local script="$2"
+  local quoted
+  quoted="$(printf "'%s'" "$(printf "%s" "$script" | sed "s/'/'\\\\''/g")")"
+  {
+    echo "# Command: adb shell sh -c <quoted script>"
+    echo "# Captured: $(date -Is 2>/dev/null || date)"
+    adb shell "sh -c $quoted" 2>&1
+    echo
+  } > "$OUT/$name.txt"
+}
+
 {
   echo "Novamp OS — Phase 2.5 read-only baseline"
   echo "Host capture time: $(date -Is 2>/dev/null || date)"
@@ -39,24 +54,32 @@ capture() {
   echo "No device writes are performed by this script."
 } > "$OUT/README.txt"
 
-capture "build-properties" sh -c 'for p in ro.build.fingerprint ro.build.version.release ro.build.version.sdk ro.build.version.security_patch ro.product.device ro.product.model ro.product.board ro.board.platform ro.boot.hardware ro.hardware ro.build.type ro.build.tags; do echo "== $p =="; getprop "$p"; done'
+capture_script "build-properties" 'for p in ro.build.fingerprint ro.build.version.release ro.build.version.sdk ro.build.version.security_patch ro.product.device ro.product.model ro.product.board ro.board.platform ro.boot.hardware ro.hardware ro.build.type ro.build.tags; do echo "== $p =="; getprop "$p"; done'
 capture "kernel-release" uname -a
-capture "cpuinfo" sh -c 'grep -E "^(processor|BogoMIPS|Features|CPU implementer|CPU architecture|CPU variant|CPU part|CPU revision|Hardware)" /proc/cpuinfo'
+capture_script "cpuinfo" 'grep -E "^(processor|BogoMIPS|Features|CPU implementer|CPU architecture|CPU variant|CPU part|CPU revision|Hardware)" /proc/cpuinfo'
 capture "meminfo" cat /proc/meminfo
 capture "vmstat" cat /proc/vmstat
 capture "swaps" cat /proc/swaps
-capture "zoneinfo-summary" sh -c "grep -E '^(Node|  zone|    pages free|    min|    low|    high)' /proc/zoneinfo"
+capture_script "zoneinfo-summary" "grep -E '^(Node|  zone|    pages free|    min|    low|    high)' /proc/zoneinfo"
 capture "proc-partitions" cat /proc/partitions
 capture "mounts" cat /proc/mounts
 capture "disk-free" df -h
-capture "zram-blocks" sh -c "ls -l /sys/block/zram* 2>&1"
-capture "zram-sysfs" sh -c "for d in /sys/block/zram*; do [ -d \"\$d\" ] || continue; echo \"== \$d ==\"; for f in disksize comp_algorithm mm_stat mem_limit backing_dev; do [ -r \"\$d/\$f\" ] && { echo \"-- \$f --\"; cat \"\$d/\$f\"; }; done; done"
-capture "partition-by-name" sh -c "ls -l /dev/block/by-name /dev/block/bootdevice/by-name 2>&1"
-capture "kernel-config" sh -c "if [ -r /proc/config.gz ]; then cat /proc/config.gz | gzip -dc; else echo '/proc/config.gz unavailable or unreadable'; fi"
+capture_script "zram-blocks" 'ls -l /sys/block/zram* 2>&1'
+capture_script "zram-sysfs" 'for d in /sys/block/zram*; do [ -d "$d" ] || continue; echo "== $d =="; for f in disksize comp_algorithm mm_stat mem_limit backing_dev; do [ -r "$d/$f" ] && { echo "-- $f --"; cat "$d/$f"; }; done; done'
+capture_script "partition-by-name" 'ls -l /dev/block/by-name /dev/block/bootdevice/by-name 2>&1'
+capture_script "kernel-config" "if [ -r /proc/config.gz ]; then cat /proc/config.gz | gzip -dc; else echo \"/proc/config.gz unavailable or unreadable\"; fi"
 capture "dumpsys-meminfo" dumpsys meminfo
 capture "activity-processes" dumpsys activity processes
 capture "battery" dumpsys battery
 capture "thermal-service" dumpsys thermalservice
+capture "getenforce" getenforce
+capture "pressure" cat /proc/pressure/memory
+capture "lowmemorykiller-params" sh -c 'for f in /sys/module/lowmemorykiller/parameters/*; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
+capture "vm-tunables" sh -c 'for f in /proc/sys/vm/swappiness /proc/sys/vm/page-cluster /proc/sys/vm/overcommit_memory; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
+capture "process-list" ps -A
+capture "cpu-governors" sh -c 'for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
+capture "thermal-zones" sh -c 'for d in /sys/class/thermal/thermal_zone*; do [ -d "$d" ] || continue; echo "== $d =="; for f in type temp mode; do [ -r "$d/$f" ] && { echo "-- $f --"; cat "$d/$f"; }; done; done'
+capture "hardware-hints" sh -c 'for f in /sys/class/graphics/fb0/name /sys/class/touchscreen/touchscreen0/name /sys/bus/i2c/devices/*/name; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
 
 echo "Capture complete: $OUT"
 echo "Review all files before sharing. They may contain device identifiers and installed package details."
