@@ -145,3 +145,28 @@ Repo's own manifest documentation states that `repo manifest -o` exports the com
 - The tulip, common-device, and kernel source commits are recorded in the source audit.
 - The exact resolved Clang prebuilt, JDK, build-tools, and all other project commits remain **pending** until Repo has synced the selected branch.
 - No source lockfile is claimed to exist yet.
+
+
+## 9. Device product and build target cross-check
+
+Both pinned tulip device-tree snapshots expose the same product makefile and lunch choices:
+
+- Product makefile: `lineage_twolip.mk`
+- Product name: `lineage_twolip`
+- Device codename used by the product: `twolip`
+- Vendor product name: `tulip`
+- Model: Redmi Note 6 Pro
+- Declared build variants: `lineage_twolip-user`, `lineage_twolip-userdebug`, and `lineage_twolip-eng`.
+
+For a future first compile/bring-up, the source tree's declared `lineage_twolip-userdebug` lunch target is the appropriate initial engineering target to evaluate. This is a source-level target identification only; it does not mean a build has succeeded or that this variant is approved for installation. A final low-RAM appliance release configuration may require a separately reviewed product configuration.
+
+The product makefile inherits the full-phone Lineage configuration and full-base telephony product. It is therefore not already an Android Go product. A low-RAM/Go configuration is still a separate engineering task and must be validated against the earlier lmkd, kernel LMK, cgroup, and ZRAM findings. Do not assume selecting the userdebug target or setting a low-RAM property alone creates a safe Go build.
+
+### Exact device product files inspected
+
+- Android 10 `AndroidProducts.mk`: blob SHA `33b13889daaafacf99336a984479a596d5b5d806`.
+- Android 11 `AndroidProducts.mk`: same blob SHA `33b13889daaafacf99336a984479a596d5b5d806`.
+- Android 10 `lineage_twolip.mk`: blob SHA `2fe84af65372a53059f60fe170a7e7bcd2a89392`.
+- Android 11 `lineage_twolip.mk`: same blob SHA `2fe84af65372a53059f60fe170a7e7bcd2a89392`.
+
+The product target is identical across the two audited device-tree revisions. This does not imply the full Android source trees or vendor trees are interchangeable.
