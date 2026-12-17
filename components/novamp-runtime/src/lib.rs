@@ -33,6 +33,7 @@ pub struct MemoryPolicy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileError {
     ZeroContextLimit,
+    ZeroResidentModelSize,
     ContextExceedsProfile,
     ArithmeticOverflow,
 }
@@ -40,6 +41,7 @@ pub enum ProfileError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionRejection {
     StaleMemorySnapshot,
+    SnapshotFromFuture,
     InvalidProfile(ProfileError),
     InsufficientAvailableMemory { available_bytes: u64, required_bytes: u64 },
 }
@@ -56,6 +58,7 @@ pub struct Admission {
 impl ModelProfile {
     pub fn projected_peak_bytes(&self, context_tokens: u32) -> Result<u64, ProfileError> {
         if self.max_context_tokens == 0 { return Err(ProfileError::ZeroContextLimit); }
+        if self.resident_model_bytes == 0 { return Err(ProfileError::ZeroResidentModelSize); }
         if context_tokens > self.max_context_tokens { return Err(ProfileError::ContextExceedsProfile); }
         let kv_bytes = self.kv_cache_bytes_per_token
             .checked_mul(u64::from(context_tokens)).ok_or(ProfileError::ArithmeticOverflow)?;
@@ -76,7 +79,10 @@ impl MemoryPolicy {
         snapshot: MemorySnapshot,
         now_ms: u64,
     ) -> Result<Admission, AdmissionRejection> {
-        if now_ms.saturating_sub(snapshot.captured_at_ms) > self.max_snapshot_age_ms {
+        if snapshot.captured_at_ms > now_ms {
+            return Err(AdmissionRejection::SnapshotFromFuture);
+        }
+        if now_ms - snapshot.captured_at_ms > self.max_snapshot_age_ms {
             return Err(AdmissionRejection::StaleMemorySnapshot);
         }
         let projected_peak_bytes = profile.projected_peak_bytes(context_tokens)
@@ -137,6 +143,17 @@ mod tests {
     fn rejects_stale_snapshot() {
         assert_eq!(policy().evaluate(&profile(), 100, snapshot(10_000), 6_001),
             Err(AdmissionRejection::StaleMemorySnapshot));
+    }
+    #[test]
+    fn rejects_snapshot_timestamp_from_future() {
+        assert_eq!(policy().evaluate(&profile(), 100, snapshot(10_000), 4_999),
+            Err(AdmissionRejection::SnapshotFromFuture));
+    }
+    #[test]
+    fn rejects_zero_resident_model_size() {
+        let mut p = profile(); p.resident_model_bytes = 0;
+        assert_eq!(policy().evaluate(&p, 100, snapshot(10_000), 5_100),
+            Err(AdmissionRejection::InvalidProfile(ProfileError::ZeroResidentModelSize)));
     }
     #[test]
     fn rejects_context_above_validated_limit() {
