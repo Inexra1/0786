@@ -10,6 +10,7 @@ on:
       - ".github/workflows/novamp-orchestrator.yml"
   pull_request:
     paths:
+      - "components/novamp-runtime/**"
       - "components/novamp-controller/**"
       - "components/novamp-scheduler/**"
       - "components/novamp-orchestrator/**"
