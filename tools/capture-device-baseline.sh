@@ -74,12 +74,12 @@ capture "battery" dumpsys battery
 capture "thermal-service" dumpsys thermalservice
 capture "getenforce" getenforce
 capture "pressure" cat /proc/pressure/memory
-capture "lowmemorykiller-params" sh -c 'for f in /sys/module/lowmemorykiller/parameters/*; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
-capture "vm-tunables" sh -c 'for f in /proc/sys/vm/swappiness /proc/sys/vm/page-cluster /proc/sys/vm/overcommit_memory; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
+capture_script "lowmemorykiller-params" 'for f in /sys/module/lowmemorykiller/parameters/*; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
+capture_script "vm-tunables" 'for f in /proc/sys/vm/swappiness /proc/sys/vm/page-cluster /proc/sys/vm/overcommit_memory; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
 capture "process-list" ps -A
-capture "cpu-governors" sh -c 'for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
-capture "thermal-zones" sh -c 'for d in /sys/class/thermal/thermal_zone*; do [ -d "$d" ] || continue; echo "== $d =="; for f in type temp mode; do [ -r "$d/$f" ] && { echo "-- $f --"; cat "$d/$f"; }; done; done'
-capture "hardware-hints" sh -c 'for f in /sys/class/graphics/fb0/name /sys/class/touchscreen/touchscreen0/name /sys/bus/i2c/devices/*/name; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
+capture_script "cpu-governors" 'for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
+capture_script "thermal-zones" 'for d in /sys/class/thermal/thermal_zone*; do [ -d "$d" ] || continue; echo "== $d =="; for f in type temp mode; do [ -r "$d/$f" ] && { echo "-- $f --"; cat "$d/$f"; }; done; done'
+capture_script "hardware-hints" 'for f in /sys/class/graphics/fb0/name /sys/class/touchscreen/touchscreen0/name /sys/bus/i2c/devices/*/name; do [ -r "$f" ] && { echo "== $f =="; cat "$f"; }; done'
 
 echo "Capture complete: $OUT"
 echo "Review all files before sharing. They may contain device identifiers and installed package details."
