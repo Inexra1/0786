@@ -104,6 +104,42 @@ impl MemoryPolicy {
             projected_available_after_peak_bytes: snapshot.available_bytes - projected_peak_bytes,
         })
     }
+
+    /// Check only additional inference-time memory when the model is already
+    /// resident; resident model bytes must not be counted a second time.
+    pub fn evaluate_resident(
+        &self,
+        profile: &ModelProfile,
+        context_tokens: u32,
+        snapshot: MemorySnapshot,
+        now_ms: u64,
+    ) -> Result<Admission, AdmissionRejection> {
+        if snapshot.captured_at_ms > now_ms {
+            return Err(AdmissionRejection::SnapshotFromFuture);
+        }
+        if now_ms - snapshot.captured_at_ms > self.max_snapshot_age_ms {
+            return Err(AdmissionRejection::StaleMemorySnapshot);
+        }
+        let peak = profile.projected_peak_bytes(context_tokens)
+            .map_err(AdmissionRejection::InvalidProfile)?;
+        let incremental = peak.checked_sub(profile.resident_model_bytes)
+            .ok_or(AdmissionRejection::InvalidProfile(ProfileError::ArithmeticOverflow))?;
+        let required = incremental.checked_add(self.reserve_after_load_bytes)
+            .ok_or(AdmissionRejection::InvalidProfile(ProfileError::ArithmeticOverflow))?;
+        if snapshot.available_bytes < required {
+            return Err(AdmissionRejection::InsufficientAvailableMemory {
+                available_bytes: snapshot.available_bytes,
+                required_bytes: required,
+            });
+        }
+        Ok(Admission {
+            model: profile.model,
+            projected_peak_bytes: incremental,
+            available_before_load_bytes: snapshot.available_bytes,
+            required_available_bytes: required,
+            projected_available_after_peak_bytes: snapshot.available_bytes - incremental,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -237,4 +273,28 @@ mod tests {
         let mut p = profile(); p.model = ModelKind::Vision;
         assert_eq!(policy().evaluate(&p, 100, snapshot(2_000), 5_100).unwrap().model, ModelKind::Vision);
     }
+}
+
+
+/// Operation being performed by a concrete model backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendOperation { Load, Unload, Infer }
+
+/// A backend failure with an operation label and diagnostic message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackendError {
+    pub operation: BackendOperation,
+    pub message: String,
+}
+
+/// Platform adapter contract for a single-resident-model inference backend.
+///
+/// Implementations may wrap llama.cpp or another engine. Methods are
+/// synchronous by design in this first contract: an Android service can place
+/// them on its dedicated worker thread. Implementations must return only after
+/// load/unload has actually completed; they must not report success early.
+pub trait ModelBackend {
+    fn load(&mut self, model: ModelKind) -> Result<(), BackendError>;
+    fn unload(&mut self, model: ModelKind) -> Result<(), BackendError>;
+    fn infer(&mut self, model: ModelKind, input: &str) -> Result<String, BackendError>;
 }
