@@ -82,7 +82,7 @@ pub fn plan_request(text: &str, context: RequestContext) -> ExecutionPlan {
 
     if context.has_pdf || contains_any(
         &normalized,
-        &["in this pdf", "in the pdf", "in this book", "from the document", "according to the chapter"],
+        &["in this pdf", "in the pdf", "from this pdf", "in this book", "from this book", "from the document", "according to the chapter"],
     ) {
         return ExecutionPlan {
             intent: Intent::DocumentQuestion,
