@@ -1,0 +1,26 @@
+name: Novamp controller
+
+on:
+  push:
+    paths:
+      - "components/novamp-controller/**"
+      - ".github/workflows/novamp-controller.yml"
+  pull_request:
+    paths:
+      - "components/novamp-controller/**"
+      - ".github/workflows/novamp-controller.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  controller-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Run controller tests
+        run: cargo test --manifest-path components/novamp-controller/Cargo.toml
