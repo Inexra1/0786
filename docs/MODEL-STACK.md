@@ -19,7 +19,7 @@
 
 ## Runtime strategy
 
-- First validate an ARM64 inference runtime build for Android API 28.
+- Build the ARM64 inference runtime with a minimum Android API level of 28 where supported, then validate it on the selected Android 10/API 29 or Android 11/API 30 system. The runtime's minimum API level and the operating system's API level are separate decisions.
 - Use one model process at a time initially; add parallelism only if measured memory headroom permits.
 - Reuse loaded model instances across authenticated clients.
 - Unload idle specialists and maintain a configurable reserve for Android and the gateway.
