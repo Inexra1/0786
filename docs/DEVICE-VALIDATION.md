@@ -7,7 +7,10 @@
 - RAM: 4 GB
 - Advertised internal storage: 64 GB
 - Current removable storage: 16 GB microSD
-- Target platform direction: Android 9 Go / API 28; Android 10 Go is a fallback to evaluate, not a pre-approved switch.
+- Provisional first candidate: Android 10 / API 29 using the tulip-specific LineageOS 17.1 device tree and a carefully validated low-RAM configuration.
+- Close alternative: Android 11 / API 30 using LineageOS 18.1.
+- Android 9 / API 28 remains a fallback candidate.
+- No platform is approved for installation until the actual device baseline, vendor inputs, build, and recovery path are verified.
 
 These are planning inputs. Confirm them against the actual device before building or flashing.
 
