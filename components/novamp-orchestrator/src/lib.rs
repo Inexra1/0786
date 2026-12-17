@@ -262,4 +262,103 @@ mod tests {
         o.submit(9, ClientClass::Primary, "Hello", RequestContext::default()).unwrap();
         assert_eq!(o.submit(9, ClientClass::Secondary, "Solve equation", RequestContext::default()), Err(OrchestrationError::Enqueue(EnqueueError::DuplicateId)));
     }
+
+    struct MockBackend {
+        calls: Vec<String>,
+        fail_on: Option<novamp_runtime::BackendOperation>,
+    }
+    impl MockBackend {
+        fn new() -> Self { Self { calls: Vec::new(), fail_on: None } }
+        fn failing(operation: novamp_runtime::BackendOperation) -> Self {
+            Self { calls: Vec::new(), fail_on: Some(operation) }
+        }
+        fn record(&mut self, operation: novamp_runtime::BackendOperation, label: String) -> Result<(), BackendError> {
+            self.calls.push(label);
+            if self.fail_on == Some(operation) {
+                return Err(BackendError { operation, message: "mock backend failure".into() });
+            }
+            Ok(())
+        }
+    }
+    impl ModelBackend for MockBackend {
+        fn load(&mut self, model: ModelKind) -> Result<(), BackendError> {
+            self.record(novamp_runtime::BackendOperation::Load, format!("load:{model:?}"))
+        }
+        fn unload(&mut self, model: ModelKind) -> Result<(), BackendError> {
+            self.record(novamp_runtime::BackendOperation::Unload, format!("unload:{model:?}"))
+        }
+        fn infer(&mut self, model: ModelKind, input: &str) -> Result<String, BackendError> {
+            self.record(novamp_runtime::BackendOperation::Infer, format!("infer:{model:?}:{input}"))?;
+            Ok("mock response".into())
+        }
+    }
+    fn test_profile(model: ModelKind) -> ModelProfile {
+        ModelProfile { model, resident_model_bytes: 1_000, runtime_overhead_bytes: 100,
+            kv_cache_bytes_per_token: 2, inference_scratch_bytes: 50, max_context_tokens: 128 }
+    }
+    fn test_policy() -> MemoryPolicy {
+        MemoryPolicy { reserve_after_load_bytes: 100, max_snapshot_age_ms: 1_000 }
+    }
+    fn test_snapshot(available_bytes: u64) -> MemorySnapshot {
+        MemorySnapshot { available_bytes, captured_at_ms: 100 }
+    }
+    #[test]
+    fn memory_admission_happens_before_backend_load() {
+        let mut o = Orchestrator::new(2);
+        o.submit(1, ClientClass::Primary, "Explain this", RequestContext::default()).unwrap();
+        let mut backend = MockBackend::new();
+        let error = o.execute_next(&mut backend, test_policy(), &test_profile(ModelKind::General),
+            10, test_snapshot(1_000), 101, "question").unwrap_err();
+        assert!(matches!(error, ExecutionError::Admission(AdmissionRejection::InsufficientAvailableMemory { .. })));
+        assert!(backend.calls.is_empty());
+        assert_eq!(o.model_state(), ModelState::Unloaded);
+    }
+    #[test]
+    fn backend_load_then_inference_runs_in_order() {
+        let mut o = Orchestrator::new(2);
+        o.submit(1, ClientClass::Primary, "Explain this", RequestContext::default()).unwrap();
+        let mut backend = MockBackend::new();
+        let output = o.execute_next(&mut backend, test_policy(), &test_profile(ModelKind::General),
+            10, test_snapshot(2_000), 101, "question").unwrap();
+        assert_eq!(output, "mock response");
+        assert_eq!(backend.calls, vec!["load:General", "infer:General:question"]);
+        assert_eq!(o.model_state(), ModelState::Ready(ModelKind::General));
+        assert_eq!(o.active_job(), None);
+    }
+    #[test]
+    fn backend_load_failure_is_reported_and_model_is_failed() {
+        let mut o = Orchestrator::new(2);
+        o.submit(1, ClientClass::Primary, "Explain this", RequestContext::default()).unwrap();
+        let mut backend = MockBackend::failing(novamp_runtime::BackendOperation::Load);
+        let error = o.execute_next(&mut backend, test_policy(), &test_profile(ModelKind::General),
+            10, test_snapshot(2_000), 101, "question").unwrap_err();
+        assert!(matches!(error, ExecutionError::Backend(BackendError { operation: novamp_runtime::BackendOperation::Load, .. })));
+        assert_eq!(o.model_state(), ModelState::Failed(ModelKind::General));
+        assert_eq!(backend.calls, vec!["load:General"]);
+    }
+    #[test]
+    fn switching_models_unloads_before_loading_the_next() {
+        let mut o = Orchestrator::new(3);
+        let mut backend = MockBackend::new();
+        o.submit(1, ClientClass::Primary, "Explain this", RequestContext::default()).unwrap();
+        o.execute_next(&mut backend, test_policy(), &test_profile(ModelKind::General),
+            10, test_snapshot(2_000), 101, "first").unwrap();
+        o.submit(2, ClientClass::Primary, "Solve equation", RequestContext::default()).unwrap();
+        o.execute_next(&mut backend, test_policy(), &test_profile(ModelKind::Mathematics),
+            10, test_snapshot(2_000), 102, "second").unwrap();
+        assert_eq!(backend.calls, vec!["load:General", "infer:General:first", "unload:General",
+            "load:Mathematics", "infer:Mathematics:second"]);
+        assert_eq!(o.model_state(), ModelState::Ready(ModelKind::Mathematics));
+    }
+    #[test]
+    fn inference_failure_is_reported_and_active_job_is_finished() {
+        let mut o = Orchestrator::new(2);
+        o.submit(1, ClientClass::Primary, "Explain this", RequestContext::default()).unwrap();
+        let mut backend = MockBackend::failing(novamp_runtime::BackendOperation::Infer);
+        let error = o.execute_next(&mut backend, test_policy(), &test_profile(ModelKind::General),
+            10, test_snapshot(2_000), 101, "question").unwrap_err();
+        assert!(matches!(error, ExecutionError::Backend(BackendError { operation: novamp_runtime::BackendOperation::Infer, .. })));
+        assert_eq!(o.active_job(), None);
+        assert_eq!(o.model_state(), ModelState::Ready(ModelKind::General));
+    }
 }
