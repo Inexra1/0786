@@ -1,0 +1,30 @@
+name: Novamp orchestrator
+
+on:
+  push:
+    paths:
+      - "components/novamp-controller/**"
+      - "components/novamp-scheduler/**"
+      - "components/novamp-orchestrator/**"
+      - ".github/workflows/novamp-orchestrator.yml"
+  pull_request:
+    paths:
+      - "components/novamp-controller/**"
+      - "components/novamp-scheduler/**"
+      - "components/novamp-orchestrator/**"
+      - ".github/workflows/novamp-orchestrator.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  orchestrator-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Run orchestrator integration tests
+        run: cargo test --manifest-path components/novamp-orchestrator/Cargo.toml
