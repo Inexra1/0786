@@ -50,7 +50,7 @@ PDFs are persistent user data, not model weights. Import once, retain originals,
 
 ## 7. Platform boundary
 
-Android 9 Go / API 28 is the target under evaluation. Keep OS-specific services behind interfaces so the inference and document layers can be tested independently. Do not assume Android Go guarantees a particular free-RAM amount. Verify kernel, vendor, partition layout, graphics, Wi-Fi, storage, and device boot independently.
+Android 10 / API 29 on the tulip-specific LineageOS 17.1 device tree is the provisional first platform candidate. Android 11 / API 30 on LineageOS 18.1 is the close alternative; Android 9 / API 28 remains a fallback, not the default target. This is a research recommendation, not a boot-tested selection. Keep OS-specific services behind interfaces so inference and document layers can be tested independently. Android Go/low-RAM configuration does not guarantee a particular free-RAM amount. Confirm the actual phone baseline, kernel, vendor files, partition layout, graphics, Wi-Fi, storage, and recovery path before building or flashing.
 
 ## 8. Reliability and observability
 
