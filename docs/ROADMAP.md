@@ -24,7 +24,7 @@ This roadmap is gated: a phase is complete only when its acceptance checks pass 
 
 ## Phase 2 — Native inference runtime
 
-- Build an ARM64 inference runtime for API 28.
+- Build an ARM64 inference runtime with the lowest practical supported Android API level (initial target API 28), then validate it on the chosen Android 10/API 29 or Android 11/API 30 platform.
 - Measure baseline RAM/CPU/temperature before loading models.
 - Validate one small quantized general model, then the maths specialist.
 - Validate tokenizer, context limits, prompt formatting, cancellation, and unload/reload behaviour.
