@@ -106,6 +106,33 @@ impl MemoryPolicy {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemInfoParseError {
+    MissingMemAvailable,
+    DuplicateMemAvailable,
+    MalformedMemAvailable,
+    UnsupportedUnit,
+    ArithmeticOverflow,
+}
+
+/// Parse Linux/Android /proc/meminfo's MemAvailable line into bytes.
+/// This parser does not read the file itself; the Android adapter supplies text.
+pub fn parse_mem_available_bytes(meminfo: &str) -> Result<u64, MemInfoParseError> {
+    let mut found: Option<u64> = None;
+    for line in meminfo.lines() {
+        let Some((key, value)) = line.split_once(':') else { continue };
+        if key.trim() != "MemAvailable" { continue; }
+        if found.is_some() { return Err(MemInfoParseError::DuplicateMemAvailable); }
+        let mut fields = value.split_whitespace();
+        let amount = fields.next().ok_or(MemInfoParseError::MalformedMemAvailable)?
+            .parse::<u64>().map_err(|_| MemInfoParseError::MalformedMemAvailable)?;
+        let unit = fields.next().ok_or(MemInfoParseError::UnsupportedUnit)?;
+        if unit != "kB" || fields.next().is_some() { return Err(MemInfoParseError::UnsupportedUnit); }
+        found = Some(amount.checked_mul(1024).ok_or(MemInfoParseError::ArithmeticOverflow)?);
+    }
+    found.ok_or(MemInfoParseError::MissingMemAvailable)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +152,29 @@ mod tests {
     }
     fn snapshot(available_bytes: u64) -> MemorySnapshot {
         MemorySnapshot { available_bytes, captured_at_ms: 5_000 }
+    }
+
+    #[test]
+    fn parses_android_meminfo_available_value() {
+        let input = "MemTotal:        3900000 kB\nMemFree:          100000 kB\nMemAvailable:    1250000 kB\n";
+        assert_eq!(parse_mem_available_bytes(input), Ok(1_280_000_000));
+    }
+    #[test]
+    fn rejects_missing_memavailable() {
+        assert_eq!(parse_mem_available_bytes("MemTotal: 100 kB\n"), Err(MemInfoParseError::MissingMemAvailable));
+    }
+    #[test]
+    fn rejects_duplicate_memavailable() {
+        assert_eq!(parse_mem_available_bytes("MemAvailable: 1 kB\nMemAvailable: 2 kB\n"), Err(MemInfoParseError::DuplicateMemAvailable));
+    }
+    #[test]
+    fn rejects_malformed_or_unsupported_meminfo() {
+        assert_eq!(parse_mem_available_bytes("MemAvailable: nope kB\n"), Err(MemInfoParseError::MalformedMemAvailable));
+        assert_eq!(parse_mem_available_bytes("MemAvailable: 10 MB\n"), Err(MemInfoParseError::UnsupportedUnit));
+    }
+    #[test]
+    fn detects_meminfo_unit_conversion_overflow() {
+        assert_eq!(parse_mem_available_bytes("MemAvailable: 18446744073709551615 kB\n"), Err(MemInfoParseError::ArithmeticOverflow));
     }
 
     #[test]
