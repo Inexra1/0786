@@ -29,10 +29,14 @@ The script creates a timestamped folder under device-baselines/ on the computer.
 - Kernel release, architecture and CPU feature flags.
 - /proc/meminfo, /proc/vmstat, /proc/swaps, and memory-zone summary.
 - ZRAM block and sysfs status where readable.
-- Kernel config from /proc/config.gz where enabled.
+- Kernel config from /proc/config.gz where enabled, plus SELinux enforcement state.
+- Memory PSI, lowmemorykiller parameters, and selected VM tunables where readable.
+- CPU scaling governors and read-only thermal-zone metadata/temperatures where exposed.
 - Read-only partition symlinks, block-device listing, and mount/space information.
-- A point-in-time dumpsys meminfo and process summary.
-- Basic battery/thermal service output where available.
+- A point-in-time dumpsys meminfo, process list, and activity-process summary.
+- Basic battery/thermal service output and limited hardware identification hints where exposed.
+
+Compound remote-shell captures use an explicitly quoted `sh -c` command so Android's `adb shell` argument flattening does not split the script into unintended arguments. The repository-level `.gitignore` excludes all generated `device-baselines/` captures and any `vendor/` directory. Do not remove these protections when collecting or preparing proprietary blobs.
 
 ## Interpretation rules
 
