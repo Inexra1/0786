@@ -1,6 +1,6 @@
 # Novamp AI Appliance
 
-A dedicated, local-first AI appliance project targeting the Xiaomi Redmi Note 6 Pro (tulip).
+A dedicated, local-first AI appliance project targeting the Xiaomi Redmi Note 6 Pro (tulip / twolip device tree).
 
 ## Project goals
 
@@ -13,7 +13,8 @@ A dedicated, local-first AI appliance project targeting the Xiaomi Redmi Note 6 
 
 ## Target hardware
 
-- Device: Xiaomi Redmi Note 6 Pro (tulip)
+- Device: Xiaomi Redmi Note 6 Pro
+- Device-tree codename: twolip (product/vendor naming may use tulip)
 - SoC: Qualcomm Snapdragon 636 (ARM64)
 - RAM: 4 GB
 - Internal storage: 64 GB advertised capacity
@@ -21,17 +22,23 @@ A dedicated, local-first AI appliance project targeting the Xiaomi Redmi Note 6 
 
 ## Platform direction
 
-Android 9 Go (API 28) is the current target to investigate because the planned Android inference runtime has an API 28 build path. This is a development direction, not a claim that a compatible ROM already boots on this device. Device-specific boot, kernel, vendor, partition, camera, Wi-Fi, and peripheral compatibility must be validated before implementation is considered complete. Android 10 Go is the fallback if a required dependency cannot work on API 28.
+The product is **Novamp AI OS**, a minimal Android appliance build. We are not locked to the LineageOS brand or to any prebuilt custom ROM.
+
+The current best-audited hardware-enablement reference is the LineageOS twolip device tree. Android 10 / LineageOS 17.1 is the first source candidate; Android 11 / LineageOS 18.1 is the close alternative. Other AOSP-derived ROM sources may be adopted if their exact device tree, shared Qualcomm tree, kernel, proprietary inputs, licences and build reproducibility pass review. Direct AOSP remains an option if it reduces unnecessary ROM-specific layers.
+
+This is a research order, not a final Android-version or installation decision. The phone is currently away for repair, so physical-device baseline capture and boot testing are pending. See [Platform Base Strategy](docs/PLATFORM-BASE-STRATEGY.md), [Android 10/11 Source Audit](docs/ANDROID-10-11-SOURCE-AUDIT.md), and [Low-RAM Configuration Audit](docs/LOW-RAM-CONFIGURATION-AUDIT.md).
 
 ## Current status
 
-**Planning and repository foundation.** No ROM image, kernel, inference runtime, or model has yet been validated on the target device in this repository.
+**Planning, source audits and read-only baseline tooling.** No ROM image has been compiled or booted in this repository. No proprietary vendor blobs have been committed, and no phone partition or boot configuration has been changed.
 
 See:
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Device validation plan](docs/DEVICE-VALIDATION.md)
 - [Model and runtime evaluation](docs/MODEL-STACK.md)
+- [Build host requirements](docs/BUILD-HOST-REQUIREMENTS.md)
+- [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
 
 ## Working principles
 
@@ -43,7 +50,8 @@ See:
 6. Never send documents to a cloud provider without clear, per-use user approval.
 7. Keep API keys out of source control, ROM images, and browser code.
 8. Use separate branches and clearly assigned ownership when multiple contributors work in parallel.
+9. Preserve device hardware support and a verified recovery path; do not tune kernel memory policy by guesswork.
 
 ## Scope note
 
-This repository is independent of the earlier Android 13 novamp-os project. Reuse from that project is allowed only after compatibility review.
+This repository is independent of the earlier Android 13 `novamp-os` project. Reuse from that project is allowed only after compatibility review.
