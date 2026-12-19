@@ -198,7 +198,16 @@ pub fn prepare_passages(
             }
 
             if end == chars.len() { break; }
-            let next_start = end.saturating_sub(limits.overlap_chars);
+            // Move overlap to the beginning of a word so passages do not
+            // start halfway through a token. Long unbroken tokens still make
+            // progress because the fallback advances to the previous end.
+            let mut next_start = end.saturating_sub(limits.overlap_chars);
+            while next_start > start && !chars[next_start - 1].is_whitespace() {
+                next_start -= 1;
+            }
+            while next_start < chars.len() && chars[next_start].is_whitespace() {
+                next_start += 1;
+            }
             start = if next_start > start { next_start } else { end };
         }
     }
@@ -289,7 +298,7 @@ mod tests {
         let whitespace_only = ExtractedPage {
             page_number: 1,
             kind: ExtractionKind::Text,
-            text: "   \\n  ".to_owned(),
+            text: "      ".to_owned(),
         };
         assert_eq!(
             prepare_passages(&[whitespace_only], limits()),
@@ -313,6 +322,7 @@ mod tests {
         ).unwrap();
         assert!(result.iter().all(|p| p.text.chars().count() <= 12));
         assert_eq!(result.iter().find(|p| p.page_number == 2).unwrap().ordinal, 0);
+        assert!(result.iter().all(|p| !p.text.starts_with("o three")));
     }
 
     #[test]
