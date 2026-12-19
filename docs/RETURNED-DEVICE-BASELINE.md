@@ -49,7 +49,28 @@ The first inspection should record, where exposed:
 - LMKD/low-memory settings, memory cgroups, PSI availability, and relevant VM tunables.
 - SELinux state, battery status, thermal zones, and charging state.
 
-Use the repository helper from the project root after the latest PR branch is checked out:\n\n```bash\nbash tools/capture-device-baseline.sh\n```\n\nThe script requires Android Platform Tools (`adb`) on the laptop and an authorized USB debugging connection. It writes timestamped text files under `device-baselines/` on the host; it does not require root or issue phone-side write, flash, partition, or reboot commands. Missing or permission-denied fields remain marked as unavailable rather than worked around. Device capture output is ignored by Git by default.
+Use the native Windows CMD helper from the repository root (preferred on the reported Windows 10 laptop):
+
+```cmd
+tools\capture-device-baseline.bat
+```
+
+You can also run it while your current directory is the `tools` folder:
+
+```cmd
+capture-device-baseline.bat
+```
+
+The CMD helper requires Android Platform Tools (`adb.exe`) on `PATH` and an authorized USB debugging connection. If ADB is installed at `C:\Android\platform-tools` but is not on PATH, add it for the current CMD window with:
+
+```cmd
+set "PATH=%PATH%;C:\Android\platform-tools"
+adb version
+```
+
+The helper writes timestamped text files under `device-baselines\` on the host. It does not require root or issue phone-side write, flash, partition, or reboot commands. Missing or permission-denied fields remain marked in their output files. Device capture output is ignored by Git by default.
+
+Other platforms can use `bash tools/capture-device-baseline.sh`; Windows PowerShell users can use `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\capture-device-baseline.ps1`.
 
 Before sharing a capture, review it for device serials, account identifiers, network names, and other private identifiers. Do not commit raw device captures or proprietary vendor files to the repository.
 
