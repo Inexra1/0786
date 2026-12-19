@@ -126,7 +126,7 @@ impl Scheduler {
     }
     /// Queued work is removed; active work receives a cooperative cancel flag.
     pub fn cancel(&mut self, id: u64) -> CancelResult {
-        if let Some(index) = self.queue.iter().position(|job| job.id == id) {
+        if let Some(index) = self.queue.iter().position(|queued| queued.job.id == id) {
             self.queue.remove(index); return CancelResult::RemovedFromQueue;
         }
         if let Some(active) = self.active.as_ref() {
