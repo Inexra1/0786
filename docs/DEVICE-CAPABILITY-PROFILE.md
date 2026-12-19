@@ -153,3 +153,28 @@ These are design constraints/inferences from the baseline, not completed impleme
 - It does not mean Novamp has been built, flashed or booted. No phone partitions or settings were changed by these read-only captures.
 
 **Next validation gate:** create a reproducible idle and controlled-workload baseline (screen state, foreground apps, charging state, settling period, repeated memory/thermal samples), then map the exact twolip device tree, kernel and vendor requirements for candidate Android bases. Keep the current bootable installation intact.
+
+
+## 9. Data encryption and partition layout follow-up
+
+A further read-only capture returned:
+
+- `ro.crypto.state=unsupported`.
+- `ro.crypto.type` is absent.
+- `ro.crypto.volume.filenames_mode=aes-256-cts`.
+- `/data` is mounted from `/dev/block/mmcblk0p64` as ext4.
+- `sm list-volumes all` reported private and emulated volumes as mounted.
+- The by-name partition list contains standalone `boot` and `recovery` entries and no visible `boot_a`/`boot_b` or `recovery_a`/`recovery_b` entries.
+- `bootctl get-number-slots` was unavailable (`bootctl: inaccessible or not found`).
+
+### Interpretation and limitations
+
+Android's AOSP FBE validation guidance says a device using FBE should report `ro.crypto.state=encrypted` and `ro.crypto.type=file`. The current capture does not meet that reported-property check. The filename-encryption-mode property by itself is not proof that internal userdata is encrypted; on devices launched with Android 10 or lower, related properties can also describe adoptable-storage filename encryption.
+
+Therefore, internal /data encryption is **not verified** and is a compatibility/security issue to investigate before choosing or replacing recovery. This output alone does not prove user data is stored in plaintext: properties may be changed by the ROM or modules, and the actual fstab/vold/fscrypt configuration has not yet been inspected. Do not test this by formatting data, removing credentials, or flashing another recovery.
+
+The standalone boot/recovery names suggest a traditional non-A/B layout, but the unavailable `bootctl` result means the slot layout should be recorded as likely non-A/B, not independently confirmed.
+
+### Required next read-only inspection
+
+Inspect the active fstab entries for `fileencryption`, `metadata_encryption`, `encryptable` or `forceencrypt` flags, and inspect `dumpsys vold` / `dumpsys mount` for the active volume and key state. Also test the existing recovery's data visibility/decryption without selecting any wipe, format, install or partition operation. Keep the current recovery until a verified backup and restore path exists.
