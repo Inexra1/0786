@@ -6,15 +6,18 @@ It intentionally uses only Python's standard library and the shipped v1 schema.
 """
 from pathlib import Path
 import sqlite3
+import tempfile
+import threading
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "components" / "novamp-documents" / "migrations" / "0001_initial.sql"
 
 
-def open_db():
-    db = sqlite3.connect(":memory:")
+def open_db(path=":memory:"):
+    db = sqlite3.connect(path, timeout=10)
     db.execute("PRAGMA foreign_keys = ON")
-    db.executescript(SCHEMA.read_text(encoding="utf-8"))
+    if path == ":memory:":
+        db.executescript(SCHEMA.read_text(encoding="utf-8"))
     return db
 
 
@@ -82,6 +85,53 @@ def recovery_items(db):
         """SELECT id, state FROM documents
            WHERE state IN ('staging', 'deleting') ORDER BY id"""
     ).fetchall()
+
+
+def test_concurrent_duplicate_reservation():
+    """Two independent connections must not stage the same digest twice."""
+    with tempfile.TemporaryDirectory() as directory:
+        db_path = str(Path(directory) / "documents.sqlite")
+        setup = open_db(db_path)
+        setup.executescript(SCHEMA.read_text(encoding="utf-8"))
+        setup.close()
+
+        digest = bytes.fromhex("ab" * 32)
+        barrier = threading.Barrier(2)
+        outcomes = []
+        errors = []
+
+        def contender(doc_id):
+            connection = open_db(db_path)
+            try:
+                barrier.wait(timeout=5)
+                result = begin_import(
+                    connection, doc_id, digest, f"{doc_id}.pdf", doc_id
+                )
+                outcomes.append(result)
+            except Exception as error:  # surfaced in the main test thread
+                errors.append(error)
+            finally:
+                connection.close()
+
+        threads = [
+            threading.Thread(target=contender, args=("race-a",)),
+            threading.Thread(target=contender, args=("race-b",)),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=15)
+        assert all(not thread.is_alive() for thread in threads), "concurrent import hung"
+        assert not errors, f"concurrent import failed: {errors}"
+        assert sorted(result[0] for result in outcomes) == ["created", "duplicate"]
+
+        check = open_db(db_path)
+        rows = check.execute(
+            "SELECT id, state FROM documents WHERE sha256 = ?", (digest,)
+        ).fetchall()
+        assert len(rows) == 1
+        assert rows[0][1] == "staging"
+        check.close()
 
 
 def main():
@@ -173,6 +223,7 @@ def main():
         "SELECT count(*) FROM chunk_fts WHERE chunk_fts MATCH 'Newton'"
     ).fetchone()[0] == 0
 
+    test_concurrent_duplicate_reservation()
     print("Novamp document repository contract: all checks passed")
 
 
