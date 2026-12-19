@@ -1,23 +1,38 @@
 # Returned Device: Baseline and Next Actions
 
-**Status:** The physical phone has returned from repair. The details below are user-reported and still need read-only verification over ADB.
+**Status:** The phone has been connected successfully over ADB and an initial read-only hardware/resource baseline was captured on 2026-12-19. See [Device Capability Profile](DEVICE-CAPABILITY-PROFILE.md) for measured results and caveats.
 
-## 1. Current reported setup
+## 1. Current device setup
 
-- Device: Xiaomi Redmi Note 6 Pro
-- Device codename family: tulip / twolip
-- RAM/storage target: 4 GB RAM, 64 GB advertised internal storage
-- Recovery: Project Elixir Recovery
-- Installed ROM: unofficial Project Elixir, Android 14
-- Battery optimisation: secondary project concern; the phone may remain connected to power during development.
+### ADB-observed
+
+- Manufacturer/model: Xiaomi Redmi Note 6 Pro.
+- Product/device: aosp_tulip / tulip.
+- Android release/API: 14 / 34.
+- CPU architecture/topology: ARM64, eight online cores.
+- Kernel: 4.19.306-Pitron-Kernel-gfe7e4d21ee59.
+- Physical memory exposed to Linux: 3,761,840 kB (about 3.59 GiB).
+- ZRAM swap: about 1.78 GiB, active compression algorithm LZ4.
+- Internal storage: MMC flash device, with about 38 GiB available on /data at capture time.
+- Magisk root access: confirmed by adb shell su -c id returning UID 0 in Magisk SELinux context.
+
+### User-reported / not independently verified
+
+- Recovery: Project Elixir Recovery.
+- Installed ROM branding: unofficial Project Elixir Android 14.
+- Magisk and Play Integrity Fix are installed; root access is independently confirmed, but exact module versions have not been inventoried.
+- Bootloader: user reports unlocked. Android properties report locked/green, but the user says bootloader properties were spoofed. Do not treat those properties as proof of actual lock state.
+- Battery optimisation is secondary; the phone may remain connected to power during development.
+
+Android system/vendor fingerprints retain an Android 9-era Xiaomi fingerprint despite Android release 14 and SDK 34. Treat fingerprints and other Android properties as potentially spoofable metadata. The SoC properties conflict (SDM660) with kernel machine/hardware identification (SDM636); preserve this discrepancy, using SDM636 as the stronger current hardware indication pending device-tree corroboration.
 
 Recovery branding and the installed Android ROM are separate components. Project Elixir Recovery does not require Novamp to use Project Elixir as its eventual base. Do not replace the current recovery or ROM merely to make the branding consistent.
 
 ## 2. Immediate objective
 
-Capture a reproducible, read-only snapshot of the actual phone before selecting an Android base, changing memory policy, or building a device image.
+The first point-in-time, read-only ADB snapshot is complete. The next device-validation step is a repeatable idle and controlled-workload baseline with documented screen state, foreground apps, charging state, settling period, and repeated memory/thermal samples.
 
-The current Android 14 installation is a useful comparison baseline. It is not automatically the final Novamp base, and its performance must not be attributed to Android 14 generally without checking the exact build, kernel, vendor image, and enabled services.
+The current Android 14 installation remains a useful comparison baseline. It is not automatically the final Novamp base, and its performance must not be attributed to Android 14 generally without checking the exact build, kernel, vendor image, enabled services and workload. The first profile is a snapshot, not a stress test.
 
 ## 3. Host preparation
 
@@ -74,9 +89,11 @@ Other platforms can use `bash tools/capture-device-baseline.sh`; Windows PowerSh
 
 Before sharing a capture, review it for device serials, account identifiers, network names, and other private identifiers. Do not commit raw device captures or proprietary vendor files to the repository.
 
+See the curated [Device Capability Profile](DEVICE-CAPABILITY-PROFILE.md) for the captured measurements. It omits the ADB serial and records property/spoofing conflicts and metric limitations.
+
 ## 5. What the baseline decides
 
-The captured evidence will be used to:
+The captured evidence is being used to:
 
 1. Verify the exact current Android 14 ROM, kernel, vendor, and device variant.
 2. Determine which hardware interfaces and partition constraints the eventual build must preserve.
@@ -100,4 +117,4 @@ No model size, memory reserve, kernel tuning value, Android version, or ROM base
 
 The repository currently contains architecture, platform research, Rust controller/scheduler/orchestrator/runtime policy prototypes, and CI tests. The inference backend remains an interface with mock tests; no real model is loaded and no ROM has been built or booted by this project.
 
-The read-only device capture helper is maintained in the separate Phase 2.5 PR. The device's return from repair changes the next project gate from source-only research to physical-device discovery, but it does not remove the requirement to verify a safe restore path before any installation work.
+The first physical-device discovery gate has progressed from reported setup to a measured snapshot. The next gate is repeatable baseline measurement and exact device-tree/kernel/vendor compatibility review. This does not remove the requirement to verify a safe restore path before any installation work.
