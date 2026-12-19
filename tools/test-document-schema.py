@@ -18,8 +18,8 @@ db.execute(
        (id, sha256, display_name, media_type, byte_size, page_count, state,
         storage_key, imported_at_utc, extractor_version)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-    ("doc1", digest, "Physics.pdf", "application/pdf", 4096, 2, "ready",
-     "original/doc1", "2026-12-19T00:00:00Z", "pdftext-1"),
+    ("doc1", digest, "Physics.pdf", "application/pdf", 4096, 2, "staging",
+     "original/doc1", "2026-12-19T00:00:00Z", None),
 )
 db.execute(
     "INSERT INTO pages VALUES (?, ?, ?, ?)",
@@ -29,6 +29,16 @@ db.execute(
     "INSERT INTO chunks(document_id, page_number, ordinal, text) VALUES (?, ?, ?, ?)",
     ("doc1", 1, 0, "Newton laws and motion"),
 )
+
+# The database rejects publication until every declared page exists.
+try:
+    db.execute("UPDATE documents SET state = 'ready', extractor_version = ? WHERE id = ?",
+               ("pdftext-1", "doc1"))
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("incomplete document was allowed to become ready")
+
 assert db.execute(
     "SELECT page_number FROM searchable_chunks WHERE document_id = 'doc1'"
 ).fetchone() == (1,)
@@ -44,6 +54,11 @@ db.execute(
 db.execute(
     "INSERT INTO chunks(document_id, page_number, ordinal, text) VALUES (?, ?, ?, ?)",
     ("doc1", 2, 0, "कक्षा गति गुरुत्वाकर्षण बल café physics"),
+)
+
+db.execute(
+    "UPDATE documents SET state = 'ready', extractor_version = ? WHERE id = ?",
+    ("pdftext-1", "doc1"),
 )
 search_sql = """
     SELECT document_id, display_name, page_number, ordinal, text
