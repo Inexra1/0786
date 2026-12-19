@@ -19,8 +19,13 @@ and restart recovery actions. This model does not perform filesystem or database
 operations; the Android/SQLite adapter must persist state transitions and execute
 cleanup safely.
 
-It does **not** open files, parse PDFs, perform OCR, store documents, create a
-SQLite/FTS index, or execute searches. It also does not choose universal
+It does **not** open files, parse PDFs, perform OCR, connect to a live database,
+or execute searches. A versioned SQLite schema is supplied separately at
+`migrations/0001_initial.sql`; it defines document/page/chunk tables, foreign
+keys, FTS5 synchronization triggers, and a view that exposes only ready
+records. `tools/test-document-schema.py` exercises the schema with Python's
+standard SQLite binding. This is a schema and integration-check artifact, not a
+Rust storage adapter or Android persistence implementation. It also does not choose universal
 resource limits: the Android integration must supply measured/configured
 limits for the device and parser.
 
@@ -63,8 +68,9 @@ not parser messages or document text. `begin_delete` is explicit, and
 `recovery_action` tells the persistence adapter how to reconcile interrupted
 imports after restart. Only `Ready` records may be exposed to retrieval.
 
-These transitions are in-memory policy primitives. They are not yet backed by
-SQLite transactions or crash-tested Android file operations.
+These transitions are in-memory policy primitives. The SQL schema stores the
+corresponding states, but no Rust transaction adapter yet coordinates the
+in-memory model, SQLite commits, original-file moves, or startup recovery.
 
 ## Tests
 
