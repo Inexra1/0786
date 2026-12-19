@@ -1,3 +1,5 @@
+mod search;
+pub use search::{SearchCitation, SearchError, SearchHit, SearchRequest};
 mod import;
 pub use import::{ContentDigest, ImportLimits, ImportMetadata, ImportRecord, ImportState, MetadataError, RecoveryAction, TransitionError};
 
