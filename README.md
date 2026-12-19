@@ -41,7 +41,7 @@ See:
 - [Returned device baseline and host preparation](docs/RETURNED-DEVICE-BASELINE.md)
 - [Baseline results template](docs/PHASE-2.5-RESULT-TEMPLATE.md)
 - [Low-spec laptop development workflow](docs/LOW-SPEC-HOST-WORKFLOW.md)
-- Read-only ADB capture helpers: `tools/capture-device-baseline.ps1` (Windows PowerShell) and `tools/capture-device-baseline.sh` (Bash)
+- Read-only ADB capture helpers: `tools/capture-device-baseline.bat` (Windows CMD; preferred Windows workflow), `tools/capture-device-baseline.ps1` (Windows PowerShell), and `tools/capture-device-baseline.sh` (Bash)
 - [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
 - [Product package plan](docs/PRODUCT-PACKAGE-PLAN.md)
 
