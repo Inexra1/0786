@@ -3,7 +3,7 @@ name = "novamp-controller"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Small, dependency-free request classifier and execution planner for Novamp AI OS"
+description = "Small, dependency-free request classifier and execution planner for Novamp AI"
 
 [lib]
 name = "novamp_controller"
