@@ -162,9 +162,7 @@ def main():
     db.execute(
         "UPDATE documents SET state = 'deleting' WHERE id = 'book-a' AND state = 'ready'"
     )
-    assert recovery_items(db) == [("book-a", "deleting"), ("bad-book", "staging")] or set(
-        recovery_items(db)
-    ) == {("book-a", "deleting")}
+    assert recovery_items(db) == [("book-a", "deleting")]
     assert db.execute(
         "SELECT count(*) FROM searchable_chunks WHERE document_id = 'book-a'"
     ).fetchone()[0] == 0
