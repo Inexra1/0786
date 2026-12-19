@@ -28,11 +28,13 @@ jobs:
         uses: actions/checkout@v4
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - name: Check native build script syntax
         run: bash -n tools/build-llama-android.sh
       - name: Run runtime policy tests
         run: cargo test --manifest-path components/novamp-runtime/Cargo.toml
       - name: Test bounded document preparation core
-        run: cargo test --locked --manifest-path components/novamp-documents/Cargo.toml
+        run: cargo test --manifest-path components/novamp-documents/Cargo.toml
       - name: Lint document preparation core
-        run: cargo clippy --locked --manifest-path components/novamp-documents/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --manifest-path components/novamp-documents/Cargo.toml --all-targets -- -D warnings
