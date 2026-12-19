@@ -104,4 +104,25 @@ if(NLA_BUILD_TESTS)
         add_test(NAME ${t} COMMAND ${t})
         set_tests_properties(${t} PROPERTIES SKIP_RETURN_CODE 77)
     endforeach()
+
+    # Intentional-race probe for the ThreadSanitizer suppression config
+    # (build only in TSan configurations: cmake -DNLA_TSAN_SELFTEST=ON).
+    # It must be REPORTED (non-zero TSan exit) under
+    # tests/tsan-suppressions.txt, hence WILL_FAIL: if the suppressions
+    # ever mask an adapter-side race, this test fails.
+    option(NLA_TSAN_SELFTEST "Build the intentional-race TSan self-check" OFF)
+    if(NLA_TSAN_SELFTEST)
+        add_executable(tsan_selfcheck tests/tsan_selfcheck.cpp)
+        target_include_directories(tsan_selfcheck
+            PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+        target_link_libraries(tsan_selfcheck PRIVATE llama Threads::Threads)
+        target_compile_options(tsan_selfcheck PRIVATE -Wall -Wextra)
+        if(NLA_HAVE_FIXTURE)
+            add_dependencies(tsan_selfcheck nla_test_fixture)
+            target_compile_definitions(tsan_selfcheck PRIVATE
+                NLA_TEST_FIXTURE="${NLA_TEST_FIXTURE}")
+        endif()
+        add_test(NAME tsan_selfcheck COMMAND tsan_selfcheck)
+        set_tests_properties(tsan_selfcheck PROPERTIES WILL_FAIL TRUE)
+    endif()
 endif()

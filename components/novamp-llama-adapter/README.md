@@ -49,6 +49,7 @@ components/novamp-llama-adapter/
     ├── test_cancel.c              # idle cancel, mid-generation cancel, BUSY
     ├── test_generation.c          # bounded generation, reload cycles, residency
     ├── test_concurrency.c         # reservation races, concurrent calls, cancel race
+    ├── tsan_selfcheck.cpp         # intentional adapter races (TSan config gate)
     └── tsan-suppressions.txt      # scoped ThreadSanitizer suppressions (upstream only)
 ```
 
@@ -80,18 +81,50 @@ cmake -S components/novamp-llama-adapter -B /tmp/nla-asan -G Ninja \
 cmake --build /tmp/nla-asan --parallel 2 && ctest --test-dir /tmp/nla-asan
 ```
 
-ThreadSanitizer (same flags with `-fsanitize=thread`), run with the scoped
-suppression file:
+ThreadSanitizer (same flags with `-fsanitize=thread`), with the
+intentional-race self-check enabled:
 
 ```sh
+cmake -S components/novamp-llama-adapter -B /tmp/nla-tsan -G Ninja \
+  -DCMAKE_BUILD_TYPE=Debug -DLLAMA_CPP_SOURCE_DIR=$SRC \
+  -DCMAKE_C_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" \
+  -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread" \
+  -DNLA_TSAN_SELFTEST=ON
+cmake --build /tmp/nla-tsan --parallel 2
 TSAN_OPTIONS=suppressions=$PWD/components/novamp-llama-adapter/tests/tsan-suppressions.txt \
   ctest --test-dir /tmp/nla-tsan
 ```
 
-The suppressions cover **only** upstream llama.cpp/ggml CPU-parallel
-internals (OpenMP/threadpool workers) - see the header of
-`tests/tsan-suppressions.txt` for the verification procedure. Races in
-`nla_*` adapter code are never suppressed and fail the run.
+Suppression configuration (audited 2026-12-19; full evidence in the
+header of `tests/tsan-suppressions.txt`, raw logs under `out/tsan/`):
+
+- libtsan matches suppression patterns as **wildcard substrings over
+  complete frame strings** - function *and source paths* of the access,
+  allocation and thread-creation stacks all participate. The previous
+  `race:std::*` and `race:llama*` entries were therefore blanket masks
+  over adapter code: every engine allocation stack contains
+  `std::nothrow_t` (from `operator new(..., std::nothrow_t)`) and
+  `novamp_llama_adapter.cpp` (contains the substring `llama`). Under the
+  old file the intentional adapter races were fully masked (exit 0).
+- The final file keeps only upstream-reserved patterns:
+  `race:ggml*`, `race:llama.cpp*` (every upstream frame path contains
+  the pinned source directory name `novamp-llama.cpp-<sha>`, while
+  `novamp_llama_adapter.cpp` never contains the substring `llama.cpp`),
+  and `race:llm_*`. None can match an adapter or test identifier.
+- `tests/tsan_selfcheck.cpp` (built with `-DNLA_TSAN_SELFTEST=ON`)
+  deliberately races three adapter-internal fields from plain stacks,
+  `std::`-frame stacks, and a token-callback stack that reaches
+  llama.cpp. It is registered with `WILL_FAIL`, so a configuration that
+  masks adapter-side races fails the suite. Measured: 3 adapter-side
+  reports under the final config (including `clear_error` in
+  `novamp_llama_adapter.cpp`) versus 0 under the previous config.
+- Known residual gap: an adapter-side race whose access stacks reach
+  into llama.cpp/ggml (i.e. inside an engine callback) matches the
+  upstream patterns and is masked; documented, not suppressible away
+  with function/path patterns.
+- Unsuppressed baseline: `out/tsan/unsuppressed-ctest.log` - 2015
+  reports, 0 with an access in adapter or test code.
 
 ## C ABI summary
 
@@ -246,6 +279,9 @@ adapter does not measure or reserve RAM.
   handle is freed); only NULL and poisoned-magic cases are rejected.
 - ThreadSanitizer reports races only inside upstream llama.cpp/ggml
   CPU-parallel internals (OpenMP/threadpool compute workers); none were
-  attributed to adapter or test code. They are filtered via the scoped
-  `tests/tsan-suppressions.txt` - re-verify the "zero adapter frames"
-  claim after any upstream pin bump.
+  attributed to adapter or test code (2015-report unsuppressed audit).
+  They are filtered via `tests/tsan-suppressions.txt`, whose adapter-side
+  detection is gated by `tsan_selfcheck`; re-verify both claims after any
+  upstream pin bump (see the suppressions header for the procedure).
+  Adapter races occurring inside engine-callback stacks remain masked by
+  design (documented gap).

@@ -1,26 +1,56 @@
 # ThreadSanitizer suppressions for the pinned llama.cpp revision
 # 075e6c75d97b12089026c8cfa78256ae3ba183da only.
 #
-# Scope: every race TSan reports in this project has its access location
-# (and at least one stack frame) inside upstream llama.cpp/ggml sources -
-# the CPU backend's OpenMP / internal-threadpool compute workers. TSan
-# cannot see the happens-before edges established by libgomp barriers, so
-# these reports are dominated by false positives in upstream compute
-# internals. Verified: no SUMMARY line names novamp_llama_adapter.cpp or
-# any tests/*.c file (checked on 2026-12-19; re-verify after any upstream
-# bump).
+# =========================================================================
+# AUDIT 2026-12-19
+# =========================================================================
+#
+# Matching semantics (determined empirically with gcc 12 libtsan using the
+# intentional-race probe tests/tsan_selfcheck.cpp): suppression patterns are
+# matched as UNSUBSTRING/wildcard matches against complete frame strings of
+# the access, allocation and thread-creation stacks - i.e. function names
+# AND source file paths all participate. Consequences proven by experiment
+# (logs: out/tsan/selfcheck-{none,old,new}.log, out/tsan/probe-*.log):
+#
+#   * race:std::*     - BLANKET over adapter code: nla_engine_create uses
+#                       operator new(..., std::nothrow_t), so every
+#                       adapter-allocated object's allocation stack contains
+#                       "std::" and every adapter-side race was masked.
+#                       (Previous config selfcheck exit: 0 = masked.)
+#   * race:llama*     - ALSO blanket: matches the adapter's own source file
+#                       name novamp_llama_adapter.cpp (substring "llama")
+#                       and the tests directory novamp-llama-adapter/, so it
+#                       masked every adapter-side race as well.
+#   * race:ggml*      - safe: "ggml" appears in no adapter/test identifier.
+#   * race:llm_*      - safe: "llm_" appears in no adapter/test identifier
+#                       (matches only upstream llm_graph_context::*).
+#   * race:llama.cpp* - safe and precise: every upstream frame path contains
+#                       the pinned source directory name
+#                       novamp-llama.cpp-<sha>/ (or llama.cpp/), while the
+#                       adapter file novamp_llama_adapter.cpp and the tests
+#                       directory novamp-llama-adapter/ contain no "llama.cpp"
+#                       substring (verified: "llama" is followed by "_" or
+#                       "-" there, never ".cpp").
+#
+# Unsuppressed baseline (raw log: out/tsan/unsuppressed-ctest.log):
+#   2015 reports, 142 distinct access locations; 0 reports with an access
+#   (#0 of either stack) in novamp_llama_adapter.cpp or tests/*. The 6
+#   non-upstream locations are system headers reached only via upstream
+#   compute frames (stl_algobase.h, avxintrin.h, emmintrin.h) or libtsan's
+#   own new/delete interceptor reached via llama.cpp allocation frames.
+#
+# Residual gap (structural, documented not suppressed away): an
+# adapter-side race whose access stacks reach into llama.cpp/ggml code
+# (i.e. inside a token/progress callback during a call into the engine)
+# matches race:ggml*/race:llama.cpp* and would be masked. The probe's
+# race 3 exercises exactly this case; races 1 and 2 (plain and std::-frame
+# adapter stacks) must always be reported - enforced by the ctest
+# tsan_selfcheck (WILL_FAIL: a masked adapter race fails the suite).
 #
 # The adapter's own concurrency (engine mutex, reservation CAS, error
-# mutex, atomics) is fully instrumented and NOT suppressed: a race in
-# nla_* code will still fail the test run.
+# mutex, atomics) is fully instrumented and NOT suppressed.
 #
 # Usage: TSAN_OPTIONS=suppressions=<this file> ./test_...
 race:ggml*
-race:llama*
+race:llama.cpp*
 race:llm_*
-race:std::*
-race:_mm*
-race:apply_binary_op*
-race:binary_op*
-race:rotate_pairs*
-race:rope_yarn*
