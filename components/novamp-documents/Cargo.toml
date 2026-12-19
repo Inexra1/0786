@@ -1,0 +1,12 @@
+[package]
+name = "novamp-documents"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Bounded, page-aware document text preparation core for Novamp AI"
+
+[lib]
+name = "novamp_documents"
+path = "src/lib.rs"
+
+[dependencies]
