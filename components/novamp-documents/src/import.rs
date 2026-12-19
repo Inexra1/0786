@@ -64,6 +64,7 @@ pub struct ImportLimits {
 pub enum MetadataError {
     InvalidId,
     EmptyDisplayName,
+    InvalidDisplayName,
     DisplayNameTooLong,
     InvalidMediaType,
     EmptySource,
@@ -96,7 +97,7 @@ impl ImportMetadata {
             return Err(MetadataError::DisplayNameTooLong);
         }
         if name.chars().any(char::is_control) {
-            return Err(MetadataError::EmptyDisplayName);
+            return Err(MetadataError::InvalidDisplayName);
         }
         if !matches!(self.media_type.as_str(), "application/pdf" | "text/plain") {
             return Err(MetadataError::InvalidMediaType);
