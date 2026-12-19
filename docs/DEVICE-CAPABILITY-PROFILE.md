@@ -157,32 +157,38 @@ These are design constraints/inferences from the baseline, not completed impleme
 
 ## 9. Data encryption and partition layout follow-up
 
-A further read-only capture returned:
+The active-looking vendor fstab was found at `/vendor/etc/fstab.qcom`. It declares two alternative internal userdata entries (F2FS and ext4). Neither entry contains a `fileencryption=` flag. Neither contains a metadata-encryption `keydirectory=` flag. Neither has a `metadata_encryption=` option. The only `encryptable=userdata` token in the file is on the vold-managed removable-card entry (`sdcard1`), not on internal `/data`.
+
+The observed active mount is:
+
+```
+/dev/block/mmcblk0p64 /data ext4 ... 0 0
+```
+
+This is consistent with the ext4 userdata alternative in the fstab and is mounted directly from the physical userdata partition in the supplied `/proc/mounts` output.
+
+Related read-only observations:
 
 - `ro.crypto.state=unsupported`.
 - `ro.crypto.type` is absent.
 - `ro.crypto.volume.filenames_mode=aes-256-cts`.
-- `/data` is mounted from `/dev/block/mmcblk0p64` as ext4.
 - `sm list-volumes all` reported private and emulated volumes as mounted.
-- The by-name partition list contains standalone `boot` and `recovery` entries and no visible `boot_a`/`boot_b` or `recovery_a`/`recovery_b` entries.
-- `bootctl get-number-slots` was unavailable (`bootctl: inaccessible or not found`).
+- `dumpsys vold` returned only the generic response `vold is happy!`, which is not an encryption-state report.
+- A root grep of initially guessed fstab paths returned no result; the active fstab search later found `/vendor/etc/fstab.qcom`.
+- Standalone `boot` and `recovery` entries and the absence of visible A/B-suffixed partition names suggest a traditional non-A/B layout. `bootctl get-number-slots` was unavailable, so this remains a likely inference rather than a verified boot-slot result.
 
-### Interpretation and limitations
+### Encryption interpretation
 
-Android's AOSP FBE validation guidance says a device using FBE should report `ro.crypto.state=encrypted` and `ro.crypto.type=file`. The current capture does not meet that reported-property check. The filename-encryption-mode property by itself is not proof that internal userdata is encrypted; on devices launched with Android 10 or lower, related properties can also describe adoptable-storage filename encryption.
+AOSP documents that internal FBE is enabled by adding `fileencryption=...` to the userdata fstab entry. Metadata encryption is enabled using `keydirectory=...` in the userdata fstab entry; `metadata_encryption=...` selects the algorithm/options but does not itself enable metadata encryption. See [AOSP File-based encryption](https://source.android.com/docs/security/features/encryption/file-based) and [AOSP Metadata encryption](https://source.android.com/docs/security/features/encryption/metadata).
 
-Therefore, internal /data encryption is **not verified** and is a compatibility/security issue to investigate before choosing or replacing recovery. This output alone does not prove user data is stored in plaintext: properties may be changed by the ROM or modules, and the actual fstab/vold/fscrypt configuration has not yet been inspected. Do not test this by formatting data, removing credentials, or flashing another recovery.
+Given the supplied userdata fstab entries, the current ROM's internal `/data` configuration appears **not to enable standard Android FBE or metadata encryption**. The reported `ro.crypto.volume.filenames_mode=aes-256-cts` is not evidence of internal userdata encryption: AOSP documents this property for adoptable storage on devices launched with Android 10 or lower, which is relevant to this device's reported first API level 27. The fstab's `encryptable=userdata` token is attached to the removable `sdcard1` volume only.
 
-The standalone boot/recovery names suggest a traditional non-A/B layout, but the unavailable `bootctl` result means the slot layout should be recorded as likely non-A/B, not independently confirmed.
+This is a strong configuration finding, but it is not a forensic examination of the contents of the userdata partition. Do not describe the user's data as conclusively plaintext until the active vold/fscrypt state is checked. For Novamp's platform requirements, however, internal FBE and metadata encryption must be treated as **not configured in the supplied current-ROM fstab** and as a blocking security requirement to design and validate for the eventual OS.
 
-### Required next read-only inspection
+### Recovery and data-safety decision
 
-Inspect the active fstab entries for `fileencryption`, `metadata_encryption`, `encryptable` or `forceencrypt` flags, and inspect `dumpsys vold` / `dumpsys mount` for the active volume and key state. Also test the existing recovery's data visibility/decryption without selecting any wipe, format, install or partition operation. Keep the current recovery until a verified backup and restore path exists.
+Do not flash TWRP or another recovery, and do not format/wipe userdata to investigate this. Keep the current recovery and current Android installation intact. Before any recovery replacement or ROM installation, require a separately verified backup of user files and a documented restore route. Recovery data-decryption compatibility must be tested against the actual encryption scheme; recovery branding or a device download listing alone does not prove compatibility.
 
+### Remaining read-only verification
 
-### Follow-up check: fstab search and vold diagnostic
-
-- A root grep for `fileencryption`, `metadata_encryption`, `encryptable` and `forceencrypt` under the initially guessed fstab paths returned no matching output.
-- `adb shell su -c "dumpsys vold"` returned `vold is happy!`. This is the generic vold dump response, not a report of the userdata encryption state.
-- AOSP's documented FBE configuration is expressed through the userdata fstab `fileencryption=` flag; metadata encryption uses `keydirectory=` (and optional `metadata_encryption=`). The active fstab file has not yet been located, so encryption remains unresolved.
-- Next: locate the actual fstab files under vendor/odm/system/product/first-stage ramdisk and inspect only the userdata line. Do not modify fstab or userdata.
+If more confirmation is needed, inspect the active `dumpsys mount` / `dumpsys vold` state and available fscrypt policy/status interfaces without reading or copying key material. The recovery's version and ability to access the existing data should be checked without selecting wipe, format, install, or partition operations.
