@@ -3,7 +3,7 @@ name = "novamp-runtime"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Memory admission policy and model profile validation for Novamp AI OS"
+description = "Memory admission policy and model profile validation for Novamp AI"
 
 [dependencies]
 novamp-scheduler = { path = "../novamp-scheduler" }
