@@ -77,16 +77,6 @@ def complete_import(db, doc_id, pages, extractor_version):
         raise
 
 
-def mark_failed(db, doc_id, code):
-    db.execute(
-        """UPDATE documents SET state = 'failed', last_error_code = ?
-           WHERE id = ? AND state = 'staging'""",
-        (code, doc_id),
-    )
-    if db.total_changes == 0:
-        raise ValueError("no staging document transitioned")
-
-
 def recovery_items(db):
     return db.execute(
         """SELECT id, state FROM documents
