@@ -21,7 +21,7 @@ Run from a Linux x86_64 build host with CMake, Ninja, Git, and Android NDK insta
 
 ```sh
 export ANDROID_NDK_HOME=/absolute/path/to/android-ndk
-tools/build-llama-android.sh
+bash tools/build-llama-android.sh
 ```
 
 Optional environment variables:
@@ -34,7 +34,7 @@ The script checks out the exact commit in detached mode, verifies the resulting 
 - Android ABI `arm64-v8a`, minimum native platform API 28.
 - Release build, static libraries.
 - CPU backend only; `GGML_NATIVE=OFF` so the build does not use the build host's CPU features.
-- Tests, examples, tools, server, app, OpenSSL, subprocess support, Vulkan, OpenCL, CUDA, HIP, Metal, WebGPU and LTO disabled.
+- Tests, examples, tools, server, app, OpenSSL, subprocess support, Vulkan, CUDA, HIP, Metal, WebGPU and LTO disabled.
 
 The script builds and installs the upstream `llama` library target. It does not vendor upstream source into this repository, download a model, produce an APK, or modify the phone. Keep the upstream checkout and build output outside version control.
 
