@@ -6,7 +6,7 @@
 //! runtime/model/device; placeholder or guessed values must not be treated as
 //! evidence that a model fits.
 
-use novamp_scheduler::ModelKind;
+use novamp_scheduler::{CancellationToken, ModelKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelProfile {
@@ -309,5 +309,5 @@ pub struct BackendError {
 pub trait ModelBackend {
     fn load(&mut self, model: ModelKind) -> Result<(), BackendError>;
     fn unload(&mut self, model: ModelKind) -> Result<(), BackendError>;
-    fn infer(&mut self, model: ModelKind, input: &str) -> Result<String, BackendError>;
+    fn infer(&mut self, model: ModelKind, input: &str, cancellation: &CancellationToken) -> Result<String, BackendError>;
 }
