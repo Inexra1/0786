@@ -5,12 +5,14 @@ on:
     paths:
       - "components/novamp-scheduler/**"
       - "components/novamp-runtime/**"
+      - "components/novamp-documents/**"
       - "tools/build-llama-android.sh"
       - ".github/workflows/novamp-runtime.yml"
   pull_request:
     paths:
       - "components/novamp-scheduler/**"
       - "components/novamp-runtime/**"
+      - "components/novamp-documents/**"
       - "tools/build-llama-android.sh"
       - ".github/workflows/novamp-runtime.yml"
   workflow_dispatch:
@@ -30,3 +32,7 @@ jobs:
         run: bash -n tools/build-llama-android.sh
       - name: Run runtime policy tests
         run: cargo test --manifest-path components/novamp-runtime/Cargo.toml
+      - name: Test bounded document preparation core
+        run: cargo test --locked --manifest-path components/novamp-documents/Cargo.toml
+      - name: Lint document preparation core
+        run: cargo clippy --locked --manifest-path components/novamp-documents/Cargo.toml --all-targets -- -D warnings
