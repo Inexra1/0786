@@ -5,6 +5,7 @@ on:
     paths:
       - "components/novamp-documents/**"
       - "tools/test-document-schema.py"
+      - "tools/test-document-repository-contract.py"
       - ".github/workflows/novamp-documents.yml"
   pull_request:
     paths:
@@ -26,6 +27,8 @@ jobs:
           components: clippy
       - name: Validate SQLite document schema and FTS triggers
         run: python3 tools/test-document-schema.py
+      - name: Exercise repository transaction contract
+        run: python3 tools/test-document-repository-contract.py
       - name: Test document core
         working-directory: components/novamp-documents
         run: cargo test
