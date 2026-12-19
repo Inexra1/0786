@@ -1,0 +1,6 @@
+# Device captures can contain serials, identifiers, package names and mount UUIDs.
+/device-baselines/*
+!/device-baselines/.gitignore
+
+# Proprietary Android vendor blobs must never be committed.
+/vendor/
