@@ -1,3 +1,6 @@
+mod import;
+pub use import::{ContentDigest, ImportLimits, ImportMetadata, ImportRecord, ImportState, MetadataError, RecoveryAction, TransitionError};
+
 //! Bounded, deterministic document text preparation for Novamp AI.
 //!
 //! This crate is deliberately storage- and parser-agnostic. Android's document
