@@ -192,3 +192,15 @@ Do not flash TWRP or another recovery, and do not format/wipe userdata to invest
 ### Remaining read-only verification
 
 If more confirmation is needed, inspect the active `dumpsys mount` / `dumpsys vold` state and available fscrypt policy/status interfaces without reading or copying key material. The recovery's version and ability to access the existing data should be checked without selecting wipe, format, install, or partition operations.
+
+
+
+### Follow-up: fstab discovery evidence
+
+- `ro.boot.hardware.platform` returned an empty value.
+- Searching `/vendor/etc/init`, `/odm/etc/init`, and `/system/etc/init` for literal `fstab.qcom` or `mount_all` references returned no output.
+- The previously observed `ro.hardware=qcom` is set, and the only fstab found by the targeted filesystem search was `/vendor/etc/fstab.qcom`.
+- AOSP init documentation says that when no explicit fstab argument is supplied, init scans for the boot-fstab-suffix, hardware, or hardware-platform fstab under `/odm/etc`, `/vendor/etc`, or `/`. Thus `/vendor/etc/fstab.qcom` is the likely automatically discovered file on this ROM, although the exact boot-time selection has not been directly logged or independently proven.
+- The no-output grep does not disprove fstab use: a file can be automatically discovered by init without a literal reference in the searched init scripts.
+- Internal `/data` encryption remains not configured in the supplied likely-active fstab. Treat this as a security compatibility issue for the current ROM and a platform requirement to address in Novamp. The device reports first API level 27; AOSP's rule that internal metadata encryption is mandatory applies to devices launching with Android 11 or later, so do not misstate that launch-time requirement as automatically applying to this Android 8.1-era device. FBE has been supported since Android 7. Evaluate FBE and metadata encryption for Novamp as explicit security design requirements with hardware, key-management, and recovery compatibility validation.
+
