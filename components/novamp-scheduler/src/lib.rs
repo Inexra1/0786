@@ -127,7 +127,13 @@ impl Scheduler {
     /// Queued work is removed; active work receives a cooperative cancel flag.
     pub fn cancel(&mut self, id: u64) -> CancelResult {
         if let Some(index) = self.queue.iter().position(|queued| queued.job.id == id) {
-            self.queue.remove(index); return CancelResult::RemovedFromQueue;
+            // Signal first so any previously issued handle observes cancellation,
+            // even though the queued entry is immediately removed.
+            if let Some(queued) = self.queue.get(index) {
+                queued.cancellation.cancel();
+            }
+            self.queue.remove(index);
+            return CancelResult::RemovedFromQueue;
         }
         if let Some(active) = self.active.as_ref() {
             if active.job.id == id {
@@ -178,6 +184,39 @@ mod tests {
         let mut state = ModelLifecycle::default();
         state.begin_load(model).unwrap(); state.mark_ready(model).unwrap(); state
     }
+    #[test]
+    fn queued_cancellation_signals_previously_issued_token() {
+        let mut s = Scheduler::new(2);
+        s.enqueue(job(11, ClientClass::Primary, ModelKind::General)).unwrap();
+        let token = s.cancellation_token(11).unwrap();
+        assert_eq!(s.cancel(11), CancelResult::RemovedFromQueue);
+        assert!(token.is_cancelled());
+        assert!(s.cancellation_token(11).is_none());
+    }
+
+    #[test]
+    fn token_obtained_before_dispatch_tracks_active_cancellation() {
+        let mut s = Scheduler::new(2);
+        s.enqueue(job(12, ClientClass::Primary, ModelKind::General)).unwrap();
+        let token = s.cancellation_token(12).unwrap();
+        s.start_next(&ready(ModelKind::General)).unwrap();
+        assert!(!token.is_cancelled());
+        assert_eq!(s.cancel(12), CancelResult::CancellationRequested);
+        assert!(token.is_cancelled());
+        assert!(s.active().unwrap().cancellation_requested());
+    }
+
+    #[test]
+    fn finished_job_id_can_be_reused_without_stale_cancellation_state() {
+        let mut s = Scheduler::new(2);
+        let state = ready(ModelKind::General);
+        s.enqueue(job(13, ClientClass::Primary, ModelKind::General)).unwrap();
+        s.start_next(&state).unwrap();
+        assert!(s.finish_active(13));
+        s.enqueue(job(13, ClientClass::Primary, ModelKind::General)).unwrap();
+        assert!(!s.cancellation_token(13).unwrap().is_cancelled());
+    }
+
     #[test]
     fn queue_is_bounded_and_rejects_overflow() {
         let mut s = Scheduler::new(1);
