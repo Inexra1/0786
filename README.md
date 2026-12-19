@@ -46,8 +46,11 @@ See:
 - [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
 - [Product package plan](docs/PRODUCT-PACKAGE-PLAN.md)
 - [Security and data-protection requirements](docs/SECURITY-AND-DATA-PROTECTION.md)
-- [Android runtime integration plan](docs/ANDROID-RUNTIME-INTEGRATION.md
-- [Document library design](docs/DOCUMENT-LIBRARY-DESIGN.md))
+- [Android runtime integration plan](docs/ANDROID-RUNTIME-INTEGRATION.md)
+- [Document library design](docs/DOCUMENT-LIBRARY-DESIGN.md)
+- [llama.cpp CPU backend integration](docs/LLAMA-CPP-INTEGRATION.md)
+
+Native inference build scaffold: `tools/build-llama-android.sh` (Linux + Android NDK; pinned upstream revision; CPU-only).
 
 ## Working principles
 
