@@ -30,9 +30,9 @@ This is a research order, not a final Android-version or installation decision. 
 
 ## Current status
 
-**Foundational Rust components, source audits, and build scaffolding.** The controller, scheduler, memory-admission runtime, and orchestrator have unit-tested foundations. The dependency-free document core validates extracted pages, creates bounded page-local passages, and models import lifecycle transitions. A versioned SQLite/FTS5 schema with synchronization triggers and a Python integration-check script is now present; Android persistence wiring and crash recovery are still pending. A pinned CPU-only llama.cpp Android build scaffold is also present.
+**Foundational Rust components, document schema tests, and the first Android app shell.** The controller, scheduler, memory-admission runtime, and orchestrator have unit-tested foundations. The dependency-free document core validates extracted pages, creates bounded page-local passages, and models import lifecycle transitions. A versioned SQLite/FTS5 schema has transaction-contract and concurrent duplicate-import checks; production Android persistence wiring and crash recovery remain pending. A minimal Kotlin Android app module now builds the Novamp AI launcher/status screen. It deliberately has no network permissions and does not claim that inference or document indexing is available. A pinned CPU-only llama.cpp Android build scaffold is also present.
 
-This is not yet a working Android appliance: no ROM image has been compiled or booted, no concrete native inference adapter has been integrated, no actual model inference has been run, and the document core is not yet connected to PDF parsing, runtime SQLite/FTS persistence, or Android storage. No proprietary vendor blobs have been committed, and no phone partition or boot configuration has been changed.
+This is not yet a working AI appliance: the Android app shell is not a ROM image; no ROM image has been compiled or booted, no concrete native inference adapter has been integrated, no actual model inference has been run, and the document core is not yet connected to PDF parsing, production SQLite/FTS persistence, or Android storage. No proprietary vendor blobs have been committed, and no phone partition or boot configuration has been changed.
 
 See:
 - [Architecture](docs/ARCHITECTURE.md)
@@ -53,6 +53,8 @@ See:
 - [llama.cpp CPU backend integration](docs/LLAMA-CPP-INTEGRATION.md)
 - [Document preparation and import core](components/novamp-documents/README.md)
 - SQLite schema v1: `components/novamp-documents/migrations/0001_initial.sql`
+- [Android app shell and build notes](app/README.md)
+- Android app CI: `.github/workflows/novamp-android-app.yml`
 - SQLite/FTS schema checks: `tools/test-document-schema.py`
 
 Native inference build scaffold: `tools/build-llama-android.sh` (Linux + Android NDK; pinned upstream revision; CPU-only).
