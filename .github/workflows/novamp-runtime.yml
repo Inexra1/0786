@@ -11,6 +11,7 @@ on:
     paths:
       - "components/novamp-scheduler/**"
       - "components/novamp-runtime/**"
+      - "tools/build-llama-android.sh"
       - ".github/workflows/novamp-runtime.yml"
   workflow_dispatch:
 
