@@ -9,7 +9,7 @@
 //! index. Those responsibilities belong to platform adapters.
 
 mod search;
-pub use search::{SearchCitation, SearchError, SearchHit, SearchRequest};
+pub use search::{SearchCitation, SearchError, SearchHit, SearchPlan, SearchRequest};
 mod import;
 pub use import::{ContentDigest, ImportLimits, ImportMetadata, ImportRecord, ImportState, MetadataError, RecoveryAction, TransitionError};
 
@@ -31,8 +31,8 @@ pub struct ExtractedPage {
     pub text: String,
 }
 
-/// Explicit resource bounds. Values must come from product/device policy,
-/// rather than an assumed universal PDF size or parser budget.
+/// Explicit resource bounds. Values must come from caller policy, rather than
+/// an assumed universal PDF size or parser budget.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DocumentLimits {
     pub max_pages: u32,
@@ -67,17 +67,13 @@ impl DocumentLimits {
     }
 }
 
-/// A passage is always confined to one original page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Passage {
     pub page_number: u32,
-    /// Zero-based order within the source page.
     pub ordinal: u32,
     pub text: String,
 }
 
-/// Errors are intentionally structured so adapters can map them to stable
-/// user-facing error codes without logging source document text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PrepareError {
     InvalidLimits(LimitError),
@@ -100,8 +96,6 @@ impl fmt::Display for PrepareError {
 
 /// Validate extracted pages and split them into deterministic page-local
 /// passages. Character limits count Unicode scalar values, not UTF-8 bytes.
-/// The original page number is retained on every passage; chunks never cross
-/// page boundaries.
 pub fn prepare_passages(
     pages: &[ExtractedPage],
     limits: DocumentLimits,
@@ -170,8 +164,6 @@ pub fn prepare_passages(
             let hard_end = start.saturating_add(limits.chunk_chars).min(chars.len());
             let mut end = hard_end;
 
-            // Prefer a nearby whitespace boundary, but never emit a zero-length
-            // chunk or let a long unbroken token stall progress.
             if hard_end < chars.len() {
                 let minimum_end = start.saturating_add((limits.chunk_chars / 2).max(1));
                 if let Some(boundary) = (minimum_end..hard_end)
@@ -203,9 +195,6 @@ pub fn prepare_passages(
             }
 
             if end == chars.len() { break; }
-            // Move overlap to the beginning of a word so passages do not
-            // start halfway through a token. Long unbroken tokens still make
-            // progress because the fallback advances to the previous end.
             let mut next_start = end.saturating_sub(limits.overlap_chars);
             while next_start > start && !chars[next_start - 1].is_whitespace() {
                 next_start -= 1;
@@ -283,7 +272,6 @@ mod tests {
             prepare_passages(&[page(1, "four")], small_page),
             Err(PrepareError::PageTooLarge { .. })
         ));
-
         let mut small_document = limits();
         small_document.max_total_chars = 4;
         assert!(matches!(
