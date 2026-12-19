@@ -13,7 +13,7 @@ pub use search::{SearchCitation, SearchError, SearchHit, SearchPlan, SearchReque
 mod import;
 pub use import::{ContentDigest, ImportLimits, ImportMetadata, ImportRecord, ImportState, MetadataError, RecoveryAction, TransitionError};
 mod storage;
-pub use storage::{BeginImportOutcome, DocumentRepository, PreparedDocument, PreparedDocumentError, RecoveryItem, RecoveryState};
+pub use storage::{BeginImportOutcome, DocumentRepository, PreparedDocument, PreparedDocumentError, RecoveryItem, RecoveryState, StorageKey, StorageKeyError};
 
 use std::fmt;
 
