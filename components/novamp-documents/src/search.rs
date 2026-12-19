@@ -275,8 +275,8 @@ mod tests {
         let hindi = SearchRequest::new("कक्षा गति", 3, None).unwrap();
         assert_eq!(hindi.fts_expression(), "\"कक्षा\" AND \"गति\"");
 
-        let accented = SearchRequest::new("cafe\\u{301} physics", 3, None).unwrap();
-        assert_eq!(accented.fts_expression(), "\"cafe\\u{301}\" AND \"physics\"");
+        let accented = SearchRequest::new("cafe\u{301} physics", 3, None).unwrap();
+        assert_eq!(accented.fts_expression(), "\"cafe\u{301}\" AND \"physics\"");
     }
 
     #[test]
