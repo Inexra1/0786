@@ -49,7 +49,7 @@ The first inspection should record, where exposed:
 - LMKD/low-memory settings, memory cgroups, PSI availability, and relevant VM tunables.
 - SELinux state, battery status, thermal zones, and charging state.
 
-Use the existing read-only ADB capture helper from the separate Phase 2.5 baseline PR when that branch is available. It writes collected text files on the host; it does not require root or issue phone-side write, flash, partition, or reboot commands. Missing or permission-denied fields must remain marked as unavailable rather than worked around.
+Use the repository helper from the project root after the latest PR branch is checked out:\n\n```bash\nbash tools/capture-device-baseline.sh\n```\n\nThe script requires Android Platform Tools (`adb`) on the laptop and an authorized USB debugging connection. It writes timestamped text files under `device-baselines/` on the host; it does not require root or issue phone-side write, flash, partition, or reboot commands. Missing or permission-denied fields remain marked as unavailable rather than worked around. Device capture output is ignored by Git by default.
 
 Before sharing a capture, review it for device serials, account identifiers, network names, and other private identifiers. Do not commit raw device captures or proprietary vendor files to the repository.
 
