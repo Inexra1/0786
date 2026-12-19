@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - "components/novamp-documents/**"
+      - "tools/test-document-schema.py"
       - ".github/workflows/novamp-documents.yml"
   pull_request:
     paths:
       - "components/novamp-documents/**"
+      - "tools/test-document-schema.py"
       - ".github/workflows/novamp-documents.yml"
   workflow_dispatch:
 
