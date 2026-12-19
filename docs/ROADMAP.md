@@ -19,20 +19,20 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 - [ ] Verify branch-specific JDK, Clang, Python, host tools and package dependencies.
 - [ ] Sync LineageOS 17.1 and verify the exact device/common/kernel revisions.
 - [ ] Obtain permitted donor firmware packages and verify their provenance and hashes.
-- [ ] Extract the branch-matched vendor blobs locally; verify generated vendor makefiles and camera shim fixup.
-- [ ] Extract proprietary files using the exact Android 10 branch helper; keep blobs local and untracked.
+- [ ] Extract the branch-matched vendor blobs locally with the pinned Android 10 helper; verify generated vendor makefiles, expected hashes and camera shim fixup. Keep blobs local and untracked.
 - [ ] Confirm physical partition layout, firmware and recovery compatibility from existing baseline evidence.
 
 **Exit:** clean, revision-locked source checkout with validated local vendor inputs and a known build environment.
 
 ## Phase 2 — Minimal Novamp product layer
 
-- [ ] Create a Novamp product makefile and product identity on top of the audited twolip device configuration.
+- [x] Create a Novamp bootstrap product makefile and product identity on top of the audited twolip device configuration.
 - [ ] Keep upstream device, shared-tree and kernel changes minimal.
 - [ ] Start from the vanilla keep-list: framework, SystemUI, Settings, launcher, permissions, Wi-Fi, Bluetooth, USB/ADB, storage, audio/media, camera, thermal/charging, SELinux and required vendor services.
 - [ ] Omit bundled Google Apps, duplicate consumer apps, decorative effects and optional AI services.
 - [ ] Keep telephony dependencies until source and device tests justify removal.
-- [ ] Verify package dependency closure and build-time inheritance.
+- [x] Verify the product makefile inheritance path against the pinned Android 10 build-system import logic.
+- [ ] Run the lunch/product configuration and verify package dependency closure against a complete synced source tree.
 - [ ] Preserve the known-good kernel LMK/lmkd/cgroup/ZRAM arrangement.
 
 **Exit:** product configuration resolves cleanly and package removals have documented dependency evidence.
