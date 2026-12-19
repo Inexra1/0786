@@ -4,3 +4,6 @@
 
 # Proprietary Android vendor blobs must never be committed.
 /vendor/
+
+# Native build outputs
+/out/
