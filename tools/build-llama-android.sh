@@ -26,8 +26,16 @@ readonly source_dir="${NOVAMP_LLAMA_SOURCE_DIR:-${TMPDIR:-/tmp}/novamp-llama.cpp
 readonly build_dir="${NOVAMP_LLAMA_BUILD_DIR:-${PWD}/out/llama-android-arm64}"
 readonly toolchain="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
 
-if [[ -e "$source_dir/.git" ]]; then
+if [[ -d "$source_dir/.git" ]]; then
+  remote_url="$(git -C "$source_dir" remote get-url origin)"
+  if [[ "$remote_url" != "$LLAMA_REPOSITORY" ]]; then
+    echo "ERROR: existing source directory has unexpected origin: $remote_url" >&2
+    exit 3
+  fi
   git -C "$source_dir" fetch --quiet origin "$LLAMA_COMMIT"
+elif [[ -e "$source_dir" ]]; then
+  echo "ERROR: source path exists but is not a Git checkout: $source_dir" >&2
+  exit 3
 else
   mkdir -p "$(dirname "$source_dir")"
   git clone --filter=blob:none "$LLAMA_REPOSITORY" "$source_dir"
