@@ -6,7 +6,6 @@ preparing bounded, deterministic, page-local passages for indexing.
 ## Scope
 
 This crate accepts page text from a platform PDF/OCR adapter. It:
-
 - enforces caller-supplied page, per-page character, total-character, chunk, and passage limits;
 - checks page-number ordering and extraction-kind consistency;
 - preserves one-based source page numbers on every passage;
@@ -130,8 +129,9 @@ python3 tools/test-document-repository-contract.py
 ```
 
 The second script is a standard-library SQLite reference harness. It exercises
-unique-digest staging, duplicate detection, atomic completion rollback, ready-only
-search visibility, recoverable states, and two-phase deletion. It is a test
+unique-digest staging, including two independent connections racing to import
+the same digest, duplicate detection, atomic completion rollback, ready-only
+search visibility, recoverable states, and two-phase deletion. This is a test
 contract—not the production Android/SQLite repository implementation.
 
 ### Database-enforced publication invariant
