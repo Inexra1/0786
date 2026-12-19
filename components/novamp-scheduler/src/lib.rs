@@ -237,6 +237,16 @@ mod tests {
         assert!(s.active().unwrap().cancellation_requested());
     }
     #[test]
+    fn cancellation_handle_can_signal_active_job_from_another_thread() {
+        let mut s = Scheduler::new(2);
+        s.enqueue(job(11, ClientClass::Primary, ModelKind::General)).unwrap();
+        let handle = s.cancellation_token(11).unwrap();
+        s.start_next(&ready(ModelKind::General)).unwrap();
+        std::thread::spawn(move || handle.cancel()).join().unwrap();
+        assert!(s.active().unwrap().cancellation_requested());
+    }
+
+    #[test]
     fn lifecycle_prevents_two_resident_models() {
         let mut state = ModelLifecycle::default();
         state.begin_load(ModelKind::General).unwrap();
