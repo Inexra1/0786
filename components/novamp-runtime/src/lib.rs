@@ -1,4 +1,4 @@
-//! Conservative model-load admission policy for Novamp AI OS.
+//! Conservative model-load admission policy for Novamp AI.
 //!
 //! This crate does not load or execute models and cannot enforce kernel/process
 //! memory limits. It evaluates explicit model profiles against a fresh memory
