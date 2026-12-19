@@ -74,6 +74,47 @@ impl PreparedDocument {
     }
 }
 
+/// Validated opaque key for the private original-file store.
+///
+/// This is intentionally not a path and cannot contain separators, dots, or
+/// user-controlled display-name content.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct StorageKey(String);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StorageKeyError {
+    Empty,
+    TooLong,
+    InvalidCharacter,
+}
+
+impl fmt::Display for StorageKeyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl StorageKey {
+    pub fn new(value: &str) -> Result<Self, StorageKeyError> {
+        if value.is_empty() {
+            return Err(StorageKeyError::Empty);
+        }
+        if value.len() > 96 {
+            return Err(StorageKeyError::TooLong);
+        }
+        if !value.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+        }) {
+            return Err(StorageKeyError::InvalidCharacter);
+        }
+        Ok(Self(value.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// Result of atomically reserving a document row for import.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BeginImportOutcome {
@@ -111,7 +152,7 @@ pub trait DocumentRepository {
     fn begin_import(
         &mut self,
         metadata: &ImportMetadata,
-        storage_key: &str,
+        storage_key: &StorageKey,
         imported_at_utc: &str,
     ) -> Result<BeginImportOutcome, Self::Error>;
 
