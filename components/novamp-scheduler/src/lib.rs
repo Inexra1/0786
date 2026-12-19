@@ -4,6 +4,7 @@
 //! tracks one active job, applies primary-client preference with bounded
 //! fairness, and models the lifecycle of a single resident model.
 use std::collections::VecDeque;
+use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModelKind { General, Mathematics, Vision, Ocr }
@@ -23,8 +24,28 @@ pub enum ModelState {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LifecycleError { InvalidTransition, DifferentModelStillResident }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ActiveJob { pub job: Job, pub cancellation_requested: bool }
+#[derive(Debug, Clone)]
+pub struct CancellationToken(Arc<AtomicBool>);
+impl Default for CancellationToken {
+    fn default() -> Self { Self(Arc::new(AtomicBool::new(false))) }
+}
+impl CancellationToken {
+    pub fn cancel(&self) { self.0.store(true, Ordering::Release); }
+    pub fn is_cancelled(&self) -> bool { self.0.load(Ordering::Acquire) }
+}
+impl PartialEq for CancellationToken {
+    fn eq(&self, other: &Self) -> bool { Arc::ptr_eq(&self.0, &other.0) }
+}
+impl Eq for CancellationToken {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveJob { pub job: Job, cancellation: CancellationToken }
+impl ActiveJob {
+    pub fn cancellation_token(&self) -> CancellationToken { self.cancellation.clone() }
+    pub fn cancellation_requested(&self) -> bool { self.cancellation.is_cancelled() }
+}
+#[derive(Debug, Clone)]
+struct QueuedJob { job: Job, cancellation: CancellationToken }
 
 /// Explicit state machine for at most one resident specialist model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,7 +96,7 @@ pub struct Scheduler {
     capacity: usize,
     primary_burst_limit: usize,
     primary_streak: usize,
-    queue: VecDeque<Job>,
+    queue: VecDeque<QueuedJob>,
     active: Option<ActiveJob>,
 }
 impl Scheduler {
@@ -88,23 +109,29 @@ impl Scheduler {
         }
     }
     pub fn queued_len(&self) -> usize { self.queue.len() }
-    pub fn active(&self) -> Option<ActiveJob> { self.active }
+    pub fn active(&self) -> Option<ActiveJob> { self.active.clone() }
+    /// Obtain a cancellation handle before handing execution to a worker thread.
+    /// The handle can be signalled without locking the scheduler itself.
+    pub fn cancellation_token(&self, id: u64) -> Option<CancellationToken> {
+        self.queue.iter().find(|queued| queued.job.id == id).map(|queued| queued.cancellation.clone())
+            .or_else(|| self.active.as_ref().filter(|active| active.job.id == id).map(ActiveJob::cancellation_token))
+    }
     pub fn enqueue(&mut self, job: Job) -> Result<(), EnqueueError> {
-        if self.active.map(|a| a.job.id) == Some(job.id)
-            || self.queue.iter().any(|queued| queued.id == job.id) {
+        if self.active.as_ref().map(|a| a.job.id) == Some(job.id)
+            || self.queue.iter().any(|queued| queued.job.id == job.id) {
             return Err(EnqueueError::DuplicateId);
         }
         if self.queue.len() >= self.capacity { return Err(EnqueueError::QueueFull); }
-        self.queue.push_back(job); Ok(())
+        self.queue.push_back(QueuedJob { job, cancellation: CancellationToken::default() }); Ok(())
     }
     /// Queued work is removed; active work receives a cooperative cancel flag.
     pub fn cancel(&mut self, id: u64) -> CancelResult {
         if let Some(index) = self.queue.iter().position(|job| job.id == id) {
             self.queue.remove(index); return CancelResult::RemovedFromQueue;
         }
-        if let Some(active) = self.active.as_mut() {
+        if let Some(active) = self.active.as_ref() {
             if active.job.id == id {
-                active.cancellation_requested = true;
+                active.cancellation.cancel();
                 return CancelResult::CancellationRequested;
             }
         }
@@ -112,32 +139,33 @@ impl Scheduler {
     }
     /// Identifies the model needed next; it does not load the model.
     pub fn next_required_model(&self) -> Option<ModelKind> {
-        self.select_next_index().map(|index| self.queue[index].model)
+        self.select_next_index().map(|index| self.queue[index].job.model)
     }
     /// Starts work only when its specialist model is already ready.
     pub fn start_next(&mut self, lifecycle: &ModelLifecycle) -> Result<Job, ScheduleError> {
         if self.active.is_some() { return Err(ScheduleError::JobAlreadyActive); }
         let index = self.select_next_index().ok_or(ScheduleError::NoQueuedJob)?;
-        let job = self.queue[index];
+        let queued = self.queue[index].clone();
+        let job = queued.job;
         if !lifecycle.is_ready_for(job.model) { return Err(ScheduleError::ModelNotReady); }
         self.queue.remove(index);
-        self.active = Some(ActiveJob { job, cancellation_requested: false });
+        self.active = Some(ActiveJob { job, cancellation: queued.cancellation });
         if job.client == ClientClass::Primary {
             self.primary_streak = self.primary_streak.saturating_add(1);
         } else { self.primary_streak = 0; }
         Ok(job)
     }
     pub fn finish_active(&mut self, id: u64) -> bool {
-        if self.active.map(|active| active.job.id) == Some(id) {
+        if self.active.as_ref().map(|active| active.job.id) == Some(id) {
             self.active = None; true
         } else { false }
     }
     fn select_next_index(&self) -> Option<usize> {
-        let has_secondary = self.queue.iter().any(|job| job.client == ClientClass::Secondary);
+        let has_secondary = self.queue.iter().any(|queued| queued.job.client == ClientClass::Secondary);
         if has_secondary && self.primary_streak >= self.primary_burst_limit {
-            return self.queue.iter().position(|job| job.client == ClientClass::Secondary);
+            return self.queue.iter().position(|queued| queued.job.client == ClientClass::Secondary);
         }
-        self.queue.iter().position(|job| job.client == ClientClass::Primary)
+        self.queue.iter().position(|queued| queued.job.client == ClientClass::Primary)
             .or_else(|| (!self.queue.is_empty()).then_some(0))
     }
 }
@@ -206,7 +234,7 @@ mod tests {
         assert_eq!(s.cancel(2), CancelResult::RemovedFromQueue);
         s.start_next(&ready(ModelKind::General)).unwrap();
         assert_eq!(s.cancel(1), CancelResult::CancellationRequested);
-        assert!(s.active().unwrap().cancellation_requested);
+        assert!(s.active().unwrap().cancellation_requested());
     }
     #[test]
     fn lifecycle_prevents_two_resident_models() {
