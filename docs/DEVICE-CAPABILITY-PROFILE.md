@@ -178,3 +178,11 @@ The standalone boot/recovery names suggest a traditional non-A/B layout, but the
 ### Required next read-only inspection
 
 Inspect the active fstab entries for `fileencryption`, `metadata_encryption`, `encryptable` or `forceencrypt` flags, and inspect `dumpsys vold` / `dumpsys mount` for the active volume and key state. Also test the existing recovery's data visibility/decryption without selecting any wipe, format, install or partition operation. Keep the current recovery until a verified backup and restore path exists.
+
+
+### Follow-up check: fstab search and vold diagnostic
+
+- A root grep for `fileencryption`, `metadata_encryption`, `encryptable` and `forceencrypt` under the initially guessed fstab paths returned no matching output.
+- `adb shell su -c "dumpsys vold"` returned `vold is happy!`. This is the generic vold dump response, not a report of the userdata encryption state.
+- AOSP's documented FBE configuration is expressed through the userdata fstab `fileencryption=` flag; metadata encryption uses `keydirectory=` (and optional `metadata_encryption=`). The active fstab file has not yet been located, so encryption remains unresolved.
+- Next: locate the actual fstab files under vendor/odm/system/product/first-stage ramdisk and inspect only the userdata line. Do not modify fstab or userdata.
