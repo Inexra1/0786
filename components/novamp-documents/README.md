@@ -133,3 +133,14 @@ The second script is a standard-library SQLite reference harness. It exercises
 unique-digest staging, duplicate detection, atomic completion rollback, ready-only
 search visibility, recoverable states, and two-phase deletion. It is a test
 contract—not the production Android/SQLite repository implementation.
+
+### Database-enforced publication invariant
+
+The v1 schema includes a `BEFORE UPDATE` trigger for the transition to
+`ready`. It rejects publication unless the declared page count matches the
+stored page rows and page numbering is contiguous from 1 through that count.
+The repository must insert pages/chunks and perform the state transition in one
+transaction. This guard prevents an incomplete import from becoming searchable
+even if an adapter forgets its own precondition check. The schema test verifies
+both rejection of an incomplete transition and successful publication after
+the full page set is present.
