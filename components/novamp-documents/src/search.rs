@@ -9,6 +9,43 @@ const MAX_QUERY_CHARS: usize = 256;
 const MAX_RESULT_LIMIT: usize = 20;
 const MAX_EXCERPT_CHARS: usize = 480;
 
+/// Unicode combining marks must stay attached to their preceding letter.
+/// Rust's standard library does not expose the Unicode General_Category
+/// property, so cover the combining-mark blocks used by common scripts.
+fn is_combining_mark(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x0300..=0x036F // Combining Diacritical Marks
+            | 0x0483..=0x0489 // Cyrillic combining marks
+            | 0x0591..=0x05BD | 0x05BF..=0x05C7 // Hebrew
+            | 0x0610..=0x061A | 0x064B..=0x065F | 0x0670
+            | 0x06D6..=0x06ED // Arabic
+            | 0x0711 | 0x0730..=0x074A // Syriac
+            | 0x07A6..=0x07B0 // Thaana
+            | 0x0816..=0x082D | 0x0859..=0x085B // Samaritan/Mandaic
+            | 0x08D3..=0x0903 // Arabic extensions and Devanagari signs
+            | 0x093A..=0x094F | 0x0951..=0x0957 | 0x0962..=0x0963 // Devanagari
+            | 0x0981..=0x0983 | 0x09BC..=0x09CD | 0x09D7 // Bengali
+            | 0x0A01..=0x0A03 | 0x0A3C..=0x0A4D | 0x0A70..=0x0A71 // Gurmukhi
+            | 0x0A81..=0x0A83 | 0x0ABC..=0x0ACD // Gujarati
+            | 0x0B01..=0x0B03 | 0x0B3C..=0x0B4D | 0x0B56..=0x0B57 // Oriya
+            | 0x0C00..=0x0C04 | 0x0C3E..=0x0C56 // Telugu
+            | 0x0D00..=0x0D03 | 0x0D3B..=0x0D4D | 0x0D57 // Malayalam
+            | 0x0E31..=0x0E4E // Thai
+            | 0x0EB1..=0x0ECD // Lao
+            | 0x0F18..=0x0FBC // Tibetan
+            | 0x102B..=0x103E // Myanmar
+            | 0x135D..=0x135F // Ethiopic
+            | 0x1712..=0x1715 | 0x1732..=0x1734 // Philippine scripts
+            | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF
+            | 0x20D0..=0x20FF | 0xFE20..=0xFE2F
+    )
+}
+
+fn is_query_character(character: char) -> bool {
+    character.is_alphanumeric() || character == '_' || is_combining_mark(character)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchError {
     EmptyQuery,
@@ -64,7 +101,7 @@ impl SearchRequest {
         let mut terms = Vec::new();
         let mut current = String::new();
         for character in trimmed.chars() {
-            if character.is_alphanumeric() || character == '_' {
+            if is_query_character(character) {
                 current.push(character);
             } else if !current.is_empty() {
                 terms.push(std::mem::take(&mut current));
@@ -159,6 +196,15 @@ mod tests {
     fn unicode_terms_are_preserved() {
         let request = SearchRequest::new("गुरुत्वाकर्षण बल", 3, None).unwrap();
         assert_eq!(request.fts_expression(), "\"गुरुत्वाकर्षण\" AND \"बल\"");
+    }
+
+    #[test]
+    fn combining_marks_remain_attached_across_supported_scripts() {
+        let hindi = SearchRequest::new("कक्षा गति", 3, None).unwrap();
+        assert_eq!(hindi.fts_expression(), "\"कक्षा\" AND \"गति\"");
+
+        let accented = SearchRequest::new("cafe\u{301} physics", 3, None).unwrap();
+        assert_eq!(accented.fts_expression(), "\"cafe\u{301}\" AND \"physics\"");
     }
 
     #[test]
