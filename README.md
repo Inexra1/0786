@@ -26,7 +26,7 @@ The product is **Novamp AI OS**, a minimal Android appliance build. We are not l
 
 The current best-audited hardware-enablement reference is the LineageOS twolip device tree. Android 10 / LineageOS 17.1 is the first source candidate; Android 11 / LineageOS 18.1 is the close alternative. Other AOSP-derived ROM sources may be adopted if their exact device tree, shared Qualcomm tree, kernel, proprietary inputs, licences and build reproducibility pass review. Direct AOSP remains an option if it reduces unnecessary ROM-specific layers.
 
-This is a research order, not a final Android-version or installation decision. The phone is currently away for repair, so physical-device baseline capture and boot testing are pending. See [Platform Base Strategy](docs/PLATFORM-BASE-STRATEGY.md), [Android 10/11 Source Audit](docs/ANDROID-10-11-SOURCE-AUDIT.md), and [Low-RAM Configuration Audit](docs/LOW-RAM-CONFIGURATION-AUDIT.md).
+This is a research order, not a final Android-version or installation decision. The phone has returned from repair and is currently reported to run an unofficial Android 14 Project Elixir build with Project Elixir Recovery. These details will be verified through read-only ADB discovery before any platform choice. See [Returned Device Baseline](docs/RETURNED-DEVICE-BASELINE.md), [Platform Base Strategy](docs/PLATFORM-BASE-STRATEGY.md), [Android 10/11 Source Audit](docs/ANDROID-10-11-SOURCE-AUDIT.md), and [Low-RAM Configuration Audit](docs/LOW-RAM-CONFIGURATION-AUDIT.md).
 
 ## Current status
 
@@ -38,6 +38,7 @@ See:
 - [Device validation plan](docs/DEVICE-VALIDATION.md)
 - [Model and runtime evaluation](docs/MODEL-STACK.md)
 - [Build host requirements](docs/BUILD-HOST-REQUIREMENTS.md)
+- [Returned device baseline and host preparation](docs/RETURNED-DEVICE-BASELINE.md)
 - [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
 - [Product package plan](docs/PRODUCT-PACKAGE-PLAN.md)
 
