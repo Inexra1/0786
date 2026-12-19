@@ -19,20 +19,23 @@ and restart recovery actions. This model does not perform filesystem or database
 operations; the Android/SQLite adapter must persist state transitions and execute
 cleanup safely.
 
-It does **not** open files, parse PDFs, perform OCR, connect to a live database,
-or execute searches. A versioned SQLite schema is supplied separately at
-`migrations/0001_initial.sql`; it defines document/page/chunk tables, foreign
-keys, FTS5 synchronization triggers, and a view that exposes only ready
-records. `tools/test-document-schema.py` exercises the schema with Python's
-standard SQLite binding. This is a schema and integration-check artifact, not
-a Rust storage adapter or Android persistence implementation. It also does not
-choose universal resource limits: the Android integration must supply
-measured/configured limits for the device and parser.
+A versioned SQLite schema is supplied at `migrations/0001_initial.sql`. It
+defines document/page/chunk tables, foreign keys, FTS5 synchronization triggers,
+and a view that exposes only ready records. The schema test
+`tools/test-document-schema.py` exercises it using Python's standard SQLite
+binding. This schema is not itself a Rust storage implementation.
 
-## Use
+The crate does **not** open files, parse PDFs, perform OCR, connect to a live
+database, or execute searches. It does not choose universal resource limits:
+the Android integration must supply measured/configured limits for the device
+and parser.
+
+## Prepare source pages
 
 ```rust
-use novamp_documents::{prepare_passages, DocumentLimits, ExtractedPage, ExtractionKind};
+use novamp_documents::{
+    prepare_passages, DocumentLimits, ExtractedPage, ExtractionKind,
+};
 
 let limits = DocumentLimits {
     max_pages: 200,
@@ -57,7 +60,7 @@ The values above are illustrative API usage only, not a validated Redmi Note 6
 Pro configuration. Production limits must be selected from parser and device
 measurements.
 
-## Import lifecycle API
+## Import lifecycle
 
 `ImportRecord::new` validates generated IDs, display metadata, media type, and
 source-size bounds before an import is staged. The streaming importer supplies
@@ -65,12 +68,12 @@ the SHA-256 digest; this crate validates and encodes the 32-byte digest but does
 not calculate hashes itself. `mark_ready` requires a positive page count and
 a bounded extractor version. `mark_failed` accepts only a short stable error
 code, not parser messages or document text. `begin_delete` is explicit, and
-`recovery_action` tells the persistence adapter how to reconcile interrupted
-imports after restart. Only `Ready` records may be exposed to retrieval.
+`recovery_action` describes what the persistence adapter must reconcile after
+restart. Only ready records may be exposed to retrieval.
 
-These transitions are in-memory policy primitives. The SQL schema stores the
-corresponding states, but no Rust transaction adapter yet coordinates the
-in-memory model, SQLite commits, original-file moves, or startup recovery.
+These are in-memory policy primitives. The SQL schema stores corresponding
+states, but the adapter must coordinate database transactions and private file
+operations.
 
 ## Search API boundary
 
@@ -78,19 +81,33 @@ in-memory model, SQLite commits, original-file moves, or startup recovery.
 optional generated document ID, and converts ordinary text into quoted FTS5
 terms joined with `AND`. Calling `into_plan()` produces a `SearchPlan` with
 one of two static SQL statements: search across all ready documents, or search
-within one validated document ID. The plan includes the FTS expression, optional
-document ID, and result limit as separate values.
+within one validated document ID. The plan exposes the FTS expression, optional
+document ID, and result limit as separate bind values.
 
 The SQLite adapter must bind values in placeholder order and must never
 interpolate user input into SQL. The query joins FTS5 results to
 `searchable_chunks`, so staging, failed, and deleting documents are excluded;
-it orders by FTS5 relevance and then stable page/chunk order. The plan is only
-a query contract: this crate still does not open SQLite, execute the query,
-map rows into `SearchHit`, or implement persistent storage.
+it orders by FTS5 relevance and then stable page/chunk order.
 
-`SearchHit` carries the original document ID, display name, one-based page
-number, chunk ordinal, and a bounded excerpt. Adapters should validate hits
-before returning them to the answer layer.
+## Repository contract
+
+`PreparedDocument::new` validates a complete, contiguous sequence of source
+pages beginning at page one, preserves blank pages, and creates bounded
+passages. It is the validated payload for a repository's atomic completion
+operation.
+
+`DocumentRepository` defines the platform persistence boundary without
+bringing SQLite or filesystem dependencies into this crate. Its contract
+covers duplicate-digest detection during staging, atomic page/chunk insertion
+and ready-state transition, stable failure codes, two-phase deletion, bounded
+startup-recovery listing, and execution of validated search plans.
+
+This is an interface and tested preparation model, **not yet a concrete SQLite
+repository**. A production adapter still needs to implement each operation,
+enforce transactions/foreign keys, bind every query parameter, validate
+returned `SearchHit` values, and coordinate private blob cleanup. The original
+files must remain outside the database and must never use display names as
+filesystem paths.
 
 ## Tests
 
