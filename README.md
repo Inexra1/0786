@@ -30,7 +30,9 @@ This is a research order, not a final Android-version or installation decision. 
 
 ## Current status
 
-**Planning, source audits and read-only baseline tooling.** No ROM image has been compiled or booted in this repository. No proprietary vendor blobs have been committed, and no phone partition or boot configuration has been changed.
+**Foundational Rust components, source audits, and build scaffolding.** The controller, scheduler, memory-admission runtime, and orchestrator have unit-tested foundations. A new dependency-free document-preparation crate now validates extracted pages and creates bounded, page-local passages. A pinned CPU-only llama.cpp Android build scaffold is also present.
+
+This is not yet a working Android appliance: no ROM image has been compiled or booted, no concrete native inference adapter has been integrated, no actual model inference has been run, and the document core is not yet connected to PDF parsing, SQLite/FTS persistence, or Android storage. No proprietary vendor blobs have been committed, and no phone partition or boot configuration has been changed.
 
 See:
 - [Architecture](docs/ARCHITECTURE.md)
@@ -49,6 +51,7 @@ See:
 - [Android runtime integration plan](docs/ANDROID-RUNTIME-INTEGRATION.md)
 - [Document library design](docs/DOCUMENT-LIBRARY-DESIGN.md)
 - [llama.cpp CPU backend integration](docs/LLAMA-CPP-INTEGRATION.md)
+- [Document preparation core](components/novamp-documents/README.md)
 
 Native inference build scaffold: `tools/build-llama-android.sh` (Linux + Android NDK; pinned upstream revision; CPU-only).
 
