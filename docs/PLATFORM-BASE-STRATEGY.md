@@ -1,4 +1,4 @@
-# Platform Base Strategy — Novamp AI OS
+# Platform Base Strategy — Novamp AI
 
 **Status:** working platform strategy; no ROM has been built or device-tested.  
 **Target:** Redmi Note 6 Pro, Qualcomm SDM636, 4 GB RAM, 64 GB storage.  
@@ -6,7 +6,7 @@
 
 ## 1. Product decision
 
-Novamp AI OS is intended to be a purpose-built, low-overhead Android appliance, not a themed copy of a general-purpose custom ROM.
+Novamp AI is intended to be a purpose-built, low-overhead Android appliance, not a themed copy of a general-purpose custom ROM.
 
 The name of the upstream ROM is less important than four things:
 
