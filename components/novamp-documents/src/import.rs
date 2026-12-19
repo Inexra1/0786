@@ -185,7 +185,7 @@ impl ImportRecord {
     }
 
     pub fn begin_delete(&mut self) -> Result<(), TransitionError> {
-        match self.state {
+        match &self.state {
             ImportState::Ready { .. } | ImportState::Failed { .. } => {
                 self.state = ImportState::Deleting;
                 Ok(())
@@ -198,7 +198,7 @@ impl ImportRecord {
     /// The storage adapter uses this after a crash/restart to decide what
     /// cleanup is required. It must not expose non-ready records to search.
     pub fn recovery_action(&self) -> RecoveryAction {
-        match self.state {
+        match &self.state {
             ImportState::Staging => RecoveryAction::RemoveOrResumeStaging,
             ImportState::Ready { .. } => RecoveryAction::KeepAvailable,
             ImportState::Failed { .. } => RecoveryAction::KeepFailedForUserAction,
