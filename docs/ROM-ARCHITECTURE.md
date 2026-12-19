@@ -30,7 +30,7 @@ Use the audited LineageOS 17.1 / Android 10 source family as the first implement
 | Shared Qualcomm device tree | `android_device_xiaomi_sdm660-common`, commit `618ca9102fd2ecb0f8078857dbd838736355720e` |
 | Kernel | `android_kernel_xiaomi_sdm660`, commit `b36049da719928cadda6f06f7f128c1e93f2df05` |
 
-These are the already-audited source snapshots, not a complete resolved Repo lockfile. The final build must export `repo manifest -r` from the actual synced workspace and record every resolved project revision. Do not silently substitute moving branch heads.
+These are the already-audited source snapshots, also pinned in `manifests/novamp-twolip-android10.xml`. That local manifest pins only the three device-side projects and is not a complete resolved Repo lockfile. The final build must export `repo manifest -r` from the actual synced workspace and record every resolved project revision. Do not silently substitute moving branch heads.
 
 Android 11 / LineageOS 18.1 remains a contingency only if Android 10 fails a documented build, hardware, or stability gate. Do not mix Android 10 and Android 11 device, vendor, kernel, or extraction outputs.
 
