@@ -46,7 +46,8 @@ See:
 - [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
 - [Product package plan](docs/PRODUCT-PACKAGE-PLAN.md)
 - [Security and data-protection requirements](docs/SECURITY-AND-DATA-PROTECTION.md)
-- [Android runtime integration plan](docs/ANDROID-RUNTIME-INTEGRATION.md)
+- [Android runtime integration plan](docs/ANDROID-RUNTIME-INTEGRATION.md
+- [Document library design](docs/DOCUMENT-LIBRARY-DESIGN.md))
 
 ## Working principles
 
