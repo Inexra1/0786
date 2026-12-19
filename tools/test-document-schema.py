@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Exercise Novamp document-library SQLite schema using Python's stdlib."""
+from pathlib import Path
+import sqlite3
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA = ROOT / "components" / "novamp-documents" / "migrations" / "0001_initial.sql"
+
+db = sqlite3.connect(":memory:")
+db.execute("PRAGMA foreign_keys = ON")
+db.executescript(SCHEMA.read_text(encoding="utf-8"))
+
+assert db.execute("SELECT version FROM schema_migrations").fetchone() == (1,)
+
+digest = bytes.fromhex("ab" * 32)
+db.execute(
+    """INSERT INTO documents
+       (id, sha256, display_name, media_type, byte_size, page_count, state,
+        storage_key, imported_at_utc, extractor_version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+    ("doc1", digest, "Physics.pdf", "application/pdf", 4096, 2, "ready",
+     "original/doc1", "2026-12-19T00:00:00Z", "pdftext-1"),
+)
+db.execute(
+    "INSERT INTO pages VALUES (?, ?, ?, ?)",
+    ("doc1", 1, "Newton laws and motion", "text"),
+)
+db.execute(
+    "INSERT INTO chunks(document_id, page_number, ordinal, text) VALUES (?, ?, ?, ?)",
+    ("doc1", 1, 0, "Newton laws and motion"),
+)
+assert db.execute(
+    "SELECT page_number FROM searchable_chunks WHERE document_id = 'doc1'"
+).fetchone() == (1,)
+assert db.execute(
+    "SELECT count(*) FROM chunk_fts WHERE chunk_fts MATCH 'Newton'"
+).fetchone() == (1,)
+
+# FTS triggers keep updates and deletes synchronized.
+db.execute("UPDATE chunks SET text = ? WHERE document_id = ?", ("Classical mechanics", "doc1"))
+assert db.execute(
+    "SELECT count(*) FROM chunk_fts WHERE chunk_fts MATCH 'Newton'"
+).fetchone() == (0,)
+assert db.execute(
+    "SELECT count(*) FROM chunk_fts WHERE chunk_fts MATCH 'Classical'"
+).fetchone() == (1,)
+
+# Staging documents are excluded from the searchable view.
+db.execute(
+    """INSERT INTO documents
+       (id, sha256, display_name, media_type, byte_size, state, storage_key, imported_at_utc)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+    ("doc2", bytes.fromhex("cd" * 32), "Draft.txt", "text/plain", 20,
+     "staging", "staging/doc2", "2026-12-19T00:00:00Z"),
+)
+db.execute("INSERT INTO pages VALUES (?, ?, ?, ?)", ("doc2", 1, "not ready", "text"))
+db.execute(
+    "INSERT INTO chunks(document_id, page_number, ordinal, text) VALUES (?, ?, ?, ?)",
+    ("doc2", 1, 0, "not ready"),
+)
+assert db.execute(
+    "SELECT count(*) FROM searchable_chunks WHERE document_id = 'doc2'"
+).fetchone() == (0,)
+
+# Cascading deletion removes page/chunk rows and FTS entries.
+db.execute("DELETE FROM documents WHERE id = 'doc1'")
+assert db.execute("SELECT count(*) FROM pages WHERE document_id = 'doc1'").fetchone() == (0,)
+assert db.execute("SELECT count(*) FROM chunks WHERE document_id = 'doc1'").fetchone() == (0,)
+assert db.execute(
+    "SELECT count(*) FROM chunk_fts WHERE chunk_fts MATCH 'Classical'"
+).fetchone() == (0,)
+
+# Invalid page references are rejected by foreign keys.
+try:
+    db.execute(
+        "INSERT INTO chunks(document_id, page_number, ordinal, text) VALUES (?, ?, ?, ?)",
+        ("missing", 1, 0, "orphan"),
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("foreign key allowed an orphan chunk")
+
+print("Novamp document schema: all checks passed")
