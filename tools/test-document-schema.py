@@ -111,7 +111,16 @@ assert db.execute(
     "SELECT count(*) FROM searchable_chunks WHERE document_id = 'doc2'"
 ).fetchone() == (0,)
 
-# Cascading deletion removes page/chunk rows and FTS entries.
+# Metadata cannot be deleted until the row is explicitly marked deleting.
+try:
+    db.execute("DELETE FROM documents WHERE id = 'doc1'")
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("ready document was deleted without deletion state")
+
+# Cascading deletion removes page/chunk rows and FTS entries after blob cleanup.
+db.execute("UPDATE documents SET state = 'deleting' WHERE id = 'doc1'")
 db.execute("DELETE FROM documents WHERE id = 'doc1'")
 assert db.execute("SELECT count(*) FROM pages WHERE document_id = 'doc1'").fetchone() == (0,)
 assert db.execute("SELECT count(*) FROM chunks WHERE document_id = 'doc1'").fetchone() == (0,)
