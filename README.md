@@ -15,9 +15,9 @@ A dedicated, local-first AI appliance project targeting the Xiaomi Redmi Note 6 
 
 - Device: Xiaomi Redmi Note 6 Pro
 - Device-tree codename: twolip (product/vendor naming may use tulip)
-- SoC: Qualcomm Snapdragon 636 (ARM64)
-- RAM: 4 GB
-- Internal storage: 64 GB advertised capacity
+- SoC: SDM636 is the stronger current identification from kernel machine/hardware output; Android properties also report SDM660, so the discrepancy remains documented pending device-tree corroboration.
+- RAM: 4 GB installed class; Linux reports 3,761,840 kB usable.
+- Internal storage: 64 GB advertised capacity; MMC flash storage.
 - Removable storage: 16 GB microSD currently available
 
 ## Platform direction
@@ -26,7 +26,7 @@ The product is **Novamp AI OS**, a minimal Android appliance build. We are not l
 
 The current best-audited hardware-enablement reference is the LineageOS twolip device tree. Android 10 / LineageOS 17.1 is the first source candidate; Android 11 / LineageOS 18.1 is the close alternative. Other AOSP-derived ROM sources may be adopted if their exact device tree, shared Qualcomm tree, kernel, proprietary inputs, licences and build reproducibility pass review. Direct AOSP remains an option if it reduces unnecessary ROM-specific layers.
 
-This is a research order, not a final Android-version or installation decision. The phone has returned from repair and is currently reported to run an unofficial Android 14 Project Elixir build with Project Elixir Recovery. These details will be verified through read-only ADB discovery before any platform choice. See [Returned Device Baseline](docs/RETURNED-DEVICE-BASELINE.md), [Platform Base Strategy](docs/PLATFORM-BASE-STRATEGY.md), [Android 10/11 Source Audit](docs/ANDROID-10-11-SOURCE-AUDIT.md), and [Low-RAM Configuration Audit](docs/LOW-RAM-CONFIGURATION-AUDIT.md).
+This is a research order, not a final Android-version or installation decision. A first read-only device profile was captured on 2026-12-19; Android 14/API 34 and the tulip device identity were observed through ADB. The unofficial Project Elixir branding and Project Elixir Recovery remain user-reported, while some Android build/boot properties may be spoofed by the user's Magisk/Play Integrity Fix setup. See [Returned Device Baseline](docs/RETURNED-DEVICE-BASELINE.md), [Platform Base Strategy](docs/PLATFORM-BASE-STRATEGY.md), [Android 10/11 Source Audit](docs/ANDROID-10-11-SOURCE-AUDIT.md), and [Low-RAM Configuration Audit](docs/LOW-RAM-CONFIGURATION-AUDIT.md).
 
 ## Current status
 
@@ -39,6 +39,7 @@ See:
 - [Model and runtime evaluation](docs/MODEL-STACK.md)
 - [Build host requirements](docs/BUILD-HOST-REQUIREMENTS.md)
 - [Returned device baseline and host preparation](docs/RETURNED-DEVICE-BASELINE.md)
+- [Measured device capability profile](docs/DEVICE-CAPABILITY-PROFILE.md)
 - [Baseline results template](docs/PHASE-2.5-RESULT-TEMPLATE.md)
 - [Low-spec laptop development workflow](docs/LOW-SPEC-HOST-WORKFLOW.md)
 - Read-only ADB capture helpers: `tools/capture-device-baseline.bat` (Windows CMD; preferred Windows workflow), `tools/capture-device-baseline.ps1` (Windows PowerShell), and `tools/capture-device-baseline.sh` (Bash)
