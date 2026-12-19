@@ -13,6 +13,12 @@ This crate accepts page text from a platform PDF/OCR adapter. It:
 - splits each page independently, with deterministic overlap;
 - handles Unicode text without slicing invalid UTF-8.
 
+It also provides a pure-Rust import lifecycle model: bounded metadata validation,
+SHA-256 digest encoding/decoding, explicit staging/ready/failed/deleting states,
+and restart recovery actions. This model does not perform filesystem or database
+operations; the Android/SQLite adapter must persist state transitions and execute
+cleanup safely.
+
 It does **not** open files, parse PDFs, perform OCR, store documents, create a
 SQLite/FTS index, or execute searches. It also does not choose universal
 resource limits: the Android integration must supply measured/configured
@@ -45,6 +51,20 @@ let passages = prepare_passages(&pages, limits)?;
 The values above are illustrative API usage only, not a validated Redmi Note 6
 Pro configuration. Production limits must be selected from parser and device
 measurements.
+
+## Import lifecycle API
+
+`ImportRecord::new` validates generated IDs, display metadata, media type, and
+source-size bounds before an import is staged. The streaming importer supplies
+the SHA-256 digest; this crate validates and encodes the 32-byte digest but does
+not calculate hashes itself. `mark_ready` requires a positive page count and a
+bounded extractor version. `mark_failed` accepts only a short stable error code,
+not parser messages or document text. `begin_delete` is explicit, and
+`recovery_action` tells the persistence adapter how to reconcile interrupted
+imports after restart. Only `Ready` records may be exposed to retrieval.
+
+These transitions are in-memory policy primitives. They are not yet backed by
+SQLite transactions or crash-tested Android file operations.
 
 ## Tests
 
