@@ -7,7 +7,7 @@ preparing bounded, deterministic, page-local passages for indexing.
 
 This crate accepts page text from a platform PDF/OCR adapter. It:
 
-- enforces caller-supplied page, character, chunk, and passage limits;
+- enforces caller-supplied page, per-page character, total-character, chunk, and passage limits;
 - checks page-number ordering and extraction-kind consistency;
 - preserves one-based source page numbers on every passage;
 - splits each page independently, with deterministic overlap;
@@ -51,6 +51,6 @@ measurements.
 Run from this directory:
 
 ```sh
-cargo test --locked
+cargo test
 cargo clippy --all-targets -- -D warnings
 ```
