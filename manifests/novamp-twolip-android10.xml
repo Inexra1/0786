@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Novamp OS Android 10 device-source pins.
+  Apply this local manifest on top of the LineageOS lineage-17.1 manifest.
+  The remote named "github" is defined by the upstream LineageOS default.xml.
+  This pins only the three audited device source projects; it is NOT a complete
+  Repo lockfile. Export repo manifest -r after syncing the complete workspace.
+-->
+<manifest>
+    <project
+        name="LineageOS/android_device_xiaomi_twolip"
+        path="device/xiaomi/twolip"
+        remote="github"
+        revision="a3bd1bdd89f66571f6872aac23f726ca86e747f3" />
+
+    <project
+        name="LineageOS/android_device_xiaomi_sdm660-common"
+        path="device/xiaomi/sdm660-common"
+        remote="github"
+        revision="618ca9102fd2ecb0f8078857dbd838736355720e" />
+
+    <project
+        name="LineageOS/android_kernel_xiaomi_sdm660"
+        path="kernel/xiaomi/sdm660"
+        remote="github"
+        revision="b36049da719928cadda6f06f7f128c1e93f2df05" />
+</manifest>
