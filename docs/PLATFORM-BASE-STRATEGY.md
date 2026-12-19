@@ -1,108 +1,76 @@
-# Platform Base Strategy — Novamp AI
+# Platform Base Strategy — Novamp OS
 
-**Status:** working platform strategy; no ROM has been built or device-tested.  
-**Target:** Redmi Note 6 Pro, Qualcomm SDM636, 4 GB RAM, 64 GB storage.  
-**Repository:** `Inexra1/0786`.
+**Status:** Android 10 is selected as the first ROM source baseline; no ROM has been built or device-tested.
+**Target:** Redmi Note 6 Pro (`twolip` device tree / `tulip` vendor identity), 4 GB RAM class.
 
 ## 1. Product decision
 
-Novamp AI is intended to be a purpose-built, low-overhead Android appliance, not a themed copy of a general-purpose custom ROM.
+Novamp OS is a barebones Android custom ROM, not an AI appliance image. The first release must be a small, stable, bootable Android 10 system. AI inference, document indexing and LAN services are optional later components and stay out of the base image.
 
-The name of the upstream ROM is less important than four things:
+The user has selected:
+- Android 10 / API 29.
+- Maximum-lightness as the primary optimisation goal.
+- A vanilla, Google-app-free first build.
 
-1. A trustworthy, reproducible Android platform source tree.
-2. A device tree, shared Qualcomm tree, kernel and proprietary-file manifest that match the Redmi Note 6 Pro.
-3. A build configuration that can omit unneeded consumer features without breaking hardware support.
-4. A base that can be maintained and tested without relying on a discontinued ROM maintainer.
+## 2. Selected source baseline
 
-**Current strategy:** use a verified AOSP-based platform branch and proven device-enablement sources, then build a minimal Novamp product on top. LineageOS is currently the best-audited device-source reference, but it is not an irrevocable product-brand decision. We can adopt another ROM's changes if its source, licence, provenance and device compatibility are verified.
+Use the audited LineageOS 17.1 source family as the first technical baseline:
 
-## 2. Candidate comparison
+| Component | Selected snapshot |
+|---|---|
+| Main manifest branch | `lineage-17.1`; declares AOSP `android-10.0.0_r41` |
+| Device tree | `android_device_xiaomi_twolip`, `a3bd1bdd89f66571f6872aac23f726ca86e747f3` |
+| Shared device tree | `android_device_xiaomi_sdm660-common`, `618ca9102fd2ecb0f8078857dbd838736355720e` |
+| Kernel | `android_kernel_xiaomi_sdm660`, `b36049da719928cadda6f06f7f128c1e93f2df05` |
 
-| Candidate | What is currently evidenced | Main concern | Current role |
-|---|---|---|---|
-| LineageOS 17.1 / Android 10 | Exact twolip device, sdm660-common and sdm660 kernel snapshots were previously pinned and audited in this repository | Old Android release; no physical-device validation; donor blobs still need verification | Primary technical reference |
-| LineageOS 18.1 / Android 11 | Matching device/common/kernel snapshots were also pinned and audited | Different proprietary-file inputs and Qualcomm post-boot behaviour; no build or boot test | Close alternative |
-| crDroid Android 10 / 11 | Historical tulip/twolip builds are reported by community archives | A ROM download or archive listing is not proof that its current source tree is reproducible or lower-RAM | Reuse individual source changes only after audit |
-| ArrowOS Android 12L | Community catalogues list a device build | The exact matching source branch, maintainer status, blob set and device support were not established in this audit | Research candidate, not selected |
-| Project Elixir / EvolutionX Android 13–14 | Community catalogues report builds for tulip | Newer build availability does not establish lower idle RAM, long-term stability, or source reproducibility for our exact product | Research candidate, not selected |
-| Direct AOSP product | Maximum control over product packages and services | More device integration and maintenance work; still needs the same vendor/device/kernel sources | Possible fallback if ROM-specific layers add too much overhead |
+The source audit records these exact device/common/kernel revisions. A complete revision-locked Repo manifest must still be generated from a successfully synced workspace. Do not treat mutable branch names as a reproducible source lock.
 
-Community catalogues are discovery aids only. Their listings can conflict on the `tulip` versus `twolip` device naming and may mix official, unofficial, discontinued and ported builds. They are not acceptance evidence. The upstream LineageOS GitHub device repository explicitly identifies the Redmi Note 6 Pro and exposes its device configuration; the pinned source audit in this repository records the exact branch snapshots already inspected.
+Android 11 / LineageOS 18.1 remains a contingency if Android 10 encounters a concrete blocker. Android 9 is not the planned target. Do not combine source, vendor files or extraction helpers from different branches.
 
-## 3. Why a minimal Novamp product is preferable
+## 3. Why LineageOS 17.1 is the first baseline
 
-Installing a ROM advertised as lightweight does not guarantee low memory use. The actual footprint depends on:
+The exact twolip device tree, matching sdm660-common tree, kernel snapshot and proprietary-file manifests have already received the deepest source audit in this repository. This is a practical hardware-enablement baseline; Novamp's product layer and branding remain independent.
 
-- Android release and framework configuration.
-- Product packages, launcher, SystemUI and persistent services.
-- Vendor daemons and hardware abstraction layers.
-- Kernel memory reclaim, cgroups, LMK/LMKD and ZRAM configuration.
-- Google Apps and other optional services.
-- The AI runtime's own memory mapping, allocator, context and model residency.
+This choice does not prove the old source is secure for current daily use, reproducible today, or compatible with every donor blob. Those require explicit source, licensing, build and device validation.
 
-We should therefore avoid inheriting a large set of custom-ROM features merely to obtain a ROM name. Keep the product layer small and selectively reuse tested device fixes.
+## 4. Minimal product policy
 
-## 4. Provisional platform ranking
+First build: a vanilla, Google-app-free engineering image.
 
-1. **Android 10 / LineageOS 17.1 source baseline** — first source candidate because the exact device/common/kernel snapshots and low-RAM interactions have already received the deepest audit.
-2. **Android 11 / LineageOS 18.1 source baseline** — fallback/parallel candidate if Android 10 has a concrete build, compatibility or stability blocker.
-3. **Other AOSP-derived ROM branches** — promote only after their exact twolip source tree, matching kernel, proprietary inputs and build instructions are verified.
-4. **Direct AOSP product** — retain as a strategic option if custom-ROM-specific code is unnecessary or creates avoidable overhead.
+Keep Android framework, SystemUI, Settings, launcher, permissions, networking, Wi-Fi, Bluetooth, USB/ADB, storage/MTP, display/graphics/input, audio/media codecs, camera, thermal/charging/power, SELinux and required vendor services.
 
-This is a research order, not a final Android-version selection. The user has sent the handset for repair, so the physical baseline and device testing are temporarily blocked.
+Keep telephony components in the initial image until source dependency analysis and device testing show they can be removed safely.
 
-## 5. Acceptance gates for any alternative base
+Omit bundled Google Apps, duplicate consumer apps, live wallpapers, decorative effects, unnecessary customisation frameworks, always-on AI inference, OCR, document indexing and cloud connectors.
 
-An alternative must pass all of these before replacing the current source baseline:
+Do not remove packages solely based on a process snapshot or package count. Verify product, framework, vendor, init, overlay and permission dependencies, then run regression tests.
 
-- Exact Redmi Note 6 Pro / twolip target; do not confuse it with another device using a similar codename.
-- Public, inspectable source for device tree, shared tree, kernel and required build manifests.
-- Pinned commits and a reproducible dependency list.
-- Proprietary-file manifest with identifiable donor packages and verifiable file hashes.
-- Build succeeds without borrowing undocumented files from unrelated devices.
-- Required Wi-Fi, Bluetooth, audio, camera, storage, USB, thermal and charging components are retained.
-- No unreviewed kernel LMK, cgroup, ZRAM or partition changes.
-- Idle memory, battery/thermal behaviour, media playback and camera are tested on the actual repaired phone.
-- A known-good backup and recovery route exist before any installation attempt.
+## 5. Maximum-lightness strategy
 
-A smaller download, a newer Android version, a high benchmark score, or a community claim of being “lite” is not sufficient by itself.
+- Start from known-good Android 10 / LineageOS 17.1 defaults.
+- Evaluate Go-compatible defaults against the exact branch; do not copy newer makefiles blindly.
+- Do not assume `ro.config.low_ram=true` alone configures a safe low-RAM system.
+- Preserve the existing kernel LMK, lmkd, cgroup and ZRAM setup for first bring-up.
+- Make no speculative kernel, VM, governor, ZRAM or LMK changes.
+- Measure idle PSS/RSS, MemAvailable, swap use, CPU wakeups, boot time, battery and thermal behaviour before and after each isolated change.
+- Keep AI processes absent from the vanilla build; later AI services must be optional, on-demand and independently disableable.
 
-## 6. Product design constraints
+The low-RAM audit explains Android 10 lmkd and kernel-interface risks. Treat those findings as source-level gates, not as permission to tune the phone.
 
-The OS should boot into a simple appliance interface and run only the services needed for:
+## 6. Required acceptance gates
 
-- Local authenticated Wi-Fi API.
-- Lightweight request classifier/controller.
-- One active large inference workload at a time, with a bounded queue.
-- Model download/import, integrity checking and on-demand load/unload.
-- Persistent PDF/document library and page-aware retrieval.
-- Optional OCR and vision processing when requested.
-- Occasional YouTube/media playback.
-- Camera, storage, USB transfer, thermal and battery management.
+Before a ROM can be considered usable:
+- Complete source sync and revision lock.
+- Verify branch-specific toolchain and build host.
+- Validate all required donor blobs and licences; keep proprietary files out of Git.
+- Build the vanilla image without flashing.
+- Check image sizes against the actual device partition map.
+- Verify backup and recovery route before any installation.
+- Test boot, display, touch, storage, Wi-Fi, Bluetooth, USB, audio, media, camera, sensors, charging, thermal behaviour and SELinux.
+- Record repeatable idle and workload measurements.
 
-The phone is not intended to be a daily-driver handset. However, we will not strip telephony/vendor dependencies until source analysis proves they are safe to remove.
+## 7. Current boundaries
 
-## 7. Work that can proceed while the phone is in repair
+No full ROM source checkout, complete Repo lockfile, Novamp product makefiles, vendor extraction, boot image, system image or physical-device ROM test is claimed complete. No phone partitions or boot configuration have been changed.
 
-1. Finish the source comparison and lock a provisional platform branch.
-2. Define the Novamp product package allowlist and explicit keep-list.
-3. Design the local gateway and scheduler as separate services, with bounded memory and request queues.
-4. Select a small inference runtime candidate and define a benchmark plan; do not claim a model fits until measured on hardware.
-5. Prepare build manifests and host checks, but do not claim a reproducible ROM build until the source sync and build actually complete.
-
-## 8. Current boundaries
-
-- No physical-device baseline has been captured for this project.
-- No ROM has been compiled or booted.
-- No proprietary vendor blobs have been committed.
-- No partition, recovery, bootloader or kernel settings have been changed.
-- No flashing or installation is approved by this document.
-
-## 9. References
-
-- LineageOS twolip device tree: https://github.com/LineageOS/android_device_xiaomi_twolip
-- Existing repository source audit: `docs/ANDROID-10-11-SOURCE-AUDIT.md`
-- Existing low-RAM audit: `docs/LOW-RAM-CONFIGURATION-AUDIT.md`
-- Device baseline procedure: `docs/PHASE-2.5-DEVICE-BASELINE.md`
-- Community ROM catalogues used only for discovery: https://customrombay.org/xiaomi-tulip/ and https://thecustomrom.com/devices/xiaomi/twolip
+See [ROM architecture](ROM-ARCHITECTURE.md), [Android 10/11 source audit](ANDROID-10-11-SOURCE-AUDIT.md), [low-RAM audit](LOW-RAM-CONFIGURATION-AUDIT.md), and [build host requirements](BUILD-HOST-REQUIREMENTS.md).
