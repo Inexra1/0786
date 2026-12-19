@@ -183,7 +183,7 @@ AOSP documents that internal FBE is enabled by adding `fileencryption=...` to th
 
 Given the supplied userdata fstab entries, the current ROM's internal `/data` configuration appears **not to enable standard Android FBE or metadata encryption**. The reported `ro.crypto.volume.filenames_mode=aes-256-cts` is not evidence of internal userdata encryption: AOSP documents this property for adoptable storage on devices launched with Android 10 or lower, which is relevant to this device's reported first API level 27. The fstab's `encryptable=userdata` token is attached to the removable `sdcard1` volume only.
 
-This is a strong configuration finding, but it is not a forensic examination of the contents of the userdata partition. Do not describe the user's data as conclusively plaintext until the active vold/fscrypt state is checked. For Novamp's platform requirements, however, internal FBE and metadata encryption must be treated as **not configured in the supplied current-ROM fstab** and as a blocking security requirement to design and validate for the eventual OS.
+This is a strong configuration finding, but it is not a forensic examination of the contents of the userdata partition. Do not describe the user's data as conclusively plaintext until the active vold/fscrypt state is checked. For Novamp AI's platform requirements, however, internal FBE and metadata encryption must be treated as **not configured in the supplied current-ROM fstab** and as a blocking security requirement to design and validate for the eventual platform.
 
 ### Recovery and data-safety decision
 
