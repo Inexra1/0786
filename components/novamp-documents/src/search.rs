@@ -123,7 +123,7 @@ impl SearchRequest {
                 if !value.is_empty()
                     && value.len() <= 64
                     && value.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric() || byte == '_' || byte == '-'
+                        byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
                     }) => Some(value.to_owned()),
             Some(_) => return Err(SearchError::InvalidDocumentId),
             None => None,
@@ -239,7 +239,7 @@ impl SearchHit {
         if id.is_empty()
             || id.len() > 64
             || !id.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || byte == '_' || byte == '-'
+                byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
             })
             || self.citation.page_number == 0
             || self.citation.display_name.trim().is_empty()
