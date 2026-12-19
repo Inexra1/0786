@@ -1,8 +1,3 @@
-mod search;
-pub use search::{SearchCitation, SearchError, SearchHit, SearchRequest};
-mod import;
-pub use import::{ContentDigest, ImportLimits, ImportMetadata, ImportRecord, ImportState, MetadataError, RecoveryAction, TransitionError};
-
 //! Bounded, deterministic document text preparation for Novamp AI.
 //!
 //! This crate is deliberately storage- and parser-agnostic. Android's document
@@ -12,6 +7,11 @@ pub use import::{ContentDigest, ImportLimits, ImportMetadata, ImportRecord, Impo
 //!
 //! It does not read files, parse PDFs, perform OCR, persist data, or search an
 //! index. Those responsibilities belong to platform adapters.
+
+mod search;
+pub use search::{SearchCitation, SearchError, SearchHit, SearchRequest};
+mod import;
+pub use import::{ContentDigest, ImportLimits, ImportMetadata, ImportRecord, ImportState, MetadataError, RecoveryAction, TransitionError};
 
 use std::fmt;
 
