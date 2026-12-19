@@ -12,6 +12,8 @@ mod search;
 pub use search::{SearchCitation, SearchError, SearchHit, SearchPlan, SearchRequest};
 mod import;
 pub use import::{ContentDigest, ImportLimits, ImportMetadata, ImportRecord, ImportState, MetadataError, RecoveryAction, TransitionError};
+mod storage;
+pub use storage::{BeginImportOutcome, DocumentRepository, PreparedDocument, PreparedDocumentError, RecoveryItem, RecoveryState};
 
 use std::fmt;
 
