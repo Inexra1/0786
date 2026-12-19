@@ -11,6 +11,7 @@ A dependency-free Rust memory-admission policy crate for the future Novamp model
 - Requires configured post-load headroom.
 - Uses checked arithmetic and rejects overflow rather than wrapping.
 - Associates a profile with the scheduler's model kind.
+- Defines a backend inference contract that receives a thread-safe cancellation token so the native engine can poll for cooperative interruption.
 
 ## Test
 
@@ -22,6 +23,6 @@ The current suite contains 15 unit tests.
 
 ## Critical limits
 
-This is an admission calculator, not a loader or a hard memory-enforcement mechanism. It does not reserve memory, prevent other Android processes from allocating RAM, read MemAvailable, inspect a model file, or run inference. The platform adapter must collect a fresh memory snapshot, use profiles measured for the exact model/runtime/quantization/context, recheck before loading, and monitor memory during inference. A successful estimate is not proof that a model fits.
+This is an admission calculator, not a loader or a hard memory-enforcement mechanism. It does not reserve memory, prevent other Android processes from allocating RAM, read MemAvailable, inspect a model file, run inference, or guarantee cancellation unless the concrete backend checks the supplied token. The platform adapter must collect a fresh memory snapshot, use profiles measured for the exact model/runtime/quantization/context, recheck before loading, and monitor memory during inference. A successful estimate is not proof that a model fits.
 
 No real model profile is selected or populated in this crate yet. Do not insert guessed model sizes and present them as device measurements.
