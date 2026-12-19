@@ -96,6 +96,10 @@ pages beginning at page one, preserves blank pages, and creates bounded
 passages. It is the validated payload for a repository's atomic completion
 operation.
 
+`StorageKey` is a validated opaque identifier for the private original-file
+store. It rejects separators, dots, display-name path fragments, and oversized
+keys; adapters must still resolve it only inside their app-private storage root.
+
 `DocumentRepository` defines the platform persistence boundary without
 bringing SQLite or filesystem dependencies into this crate. Its contract
 covers duplicate-digest detection during staging, atomic page/chunk insertion
