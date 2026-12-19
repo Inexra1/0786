@@ -87,4 +87,4 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 
 ## Current truth
 
-The project has an Android 10 source decision and source-level audits, plus foundations for optional AI/document features and a separate Kotlin app shell. It does **not** yet have a complete Android source checkout, Novamp product makefiles, validated vendor extraction, a ROM build, a boot image, a system image, or a Novamp OS device boot. No phone partition has been changed by this project.
+The project has an Android 10 source decision, source-level audits, Novamp bootstrap product makefiles and a passing static product-configuration CI check, plus foundations for optional AI/document features and a separate Kotlin app shell. It does **not** yet have a complete Android source checkout, a successful Android lunch/configuration evaluation, validated vendor extraction, a ROM build, a boot image, a system image, or a Novamp OS device boot. No phone partition has been changed by this project.
