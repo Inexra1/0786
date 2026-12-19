@@ -1,0 +1,28 @@
+name: Novamp ROM configuration
+
+on:
+  push:
+    paths:
+      - "manifests/novamp-twolip-android10.xml"
+      - "vendor/novamp/**"
+      - "tools/test-rom-config.py"
+      - ".github/workflows/novamp-rom-config.yml"
+  pull_request:
+    paths:
+      - "manifests/novamp-twolip-android10.xml"
+      - "vendor/novamp/**"
+      - "tools/test-rom-config.py"
+      - ".github/workflows/novamp-rom-config.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-rom-config:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Validate Novamp Android 10 product scaffolding
+        run: python3 tools/test-rom-config.py
