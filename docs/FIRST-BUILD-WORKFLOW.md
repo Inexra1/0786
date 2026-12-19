@@ -22,15 +22,16 @@ repo init -u https://github.com/LineageOS/android.git -b lineage-17.1 --git-lfs
 mkdir -p .repo/local_manifests
 ```
 
-Copy this repository's `manifests/novamp-twolip-android10.xml` into:
-
-```text
-.repo/local_manifests/novamp-twolip-android10.xml
-```
-
-Then sync the source:
+From a separate checkout of the Novamp repository, stage the pinned local manifest and product makefiles with the helper:
 
 ```sh
+/path/to/Novamp-Repo/tools/prepare-android10-source.sh ~/android/novamp-android10
+```
+
+The helper refuses to overwrite differing existing files. It does not sync source, extract blobs, build Android, or access the phone. Then sync the source:
+
+```sh
+cd ~/android/novamp-android10
 repo sync -c -j4
 ```
 
