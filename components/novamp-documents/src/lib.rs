@@ -126,10 +126,11 @@ pub fn prepare_passages(
         previous_page = page.page_number;
 
         let char_count = page.text.chars().count();
-        if page.kind == ExtractionKind::Empty && char_count != 0 {
+        let has_non_whitespace = page.text.chars().any(|character| !character.is_whitespace());
+        if page.kind == ExtractionKind::Empty && has_non_whitespace {
             return Err(PrepareError::TextOnEmptyPage { page_number: page.page_number });
         }
-        if page.kind != ExtractionKind::Empty && char_count == 0 {
+        if page.kind != ExtractionKind::Empty && !has_non_whitespace {
             return Err(PrepareError::MissingTextForNonEmptyPage { page_number: page.page_number });
         }
         if char_count > limits.max_chars_per_page {
@@ -167,7 +168,7 @@ pub fn prepare_passages(
             // Prefer a nearby whitespace boundary, but never emit a zero-length
             // chunk or let a long unbroken token stall progress.
             if hard_end < chars.len() {
-                let minimum_end = start + (limits.chunk_chars / 2).max(1);
+                let minimum_end = start.saturating_add((limits.chunk_chars / 2).max(1));
                 if let Some(boundary) = (minimum_end..hard_end)
                     .rev()
                     .find(|index| chars[*index - 1].is_whitespace())
@@ -285,6 +286,15 @@ mod tests {
             prepare_passages(&[bad], limits()),
             Err(PrepareError::TextOnEmptyPage { page_number: 1 }),
         );
+        let whitespace_only = ExtractedPage {
+            page_number: 1,
+            kind: ExtractionKind::Text,
+            text: "   \\n  ".to_owned(),
+        };
+        assert_eq!(
+            prepare_passages(&[whitespace_only], limits()),
+            Err(PrepareError::MissingTextForNonEmptyPage { page_number: 1 }),
+        );
         assert_eq!(
             prepare_passages(&[ExtractedPage {
                 page_number: 1,
@@ -302,7 +312,7 @@ mod tests {
             limits(),
         ).unwrap();
         assert!(result.iter().all(|p| p.text.chars().count() <= 12));
-        assert_eq!(result.iter().filter(|p| p.page_number == 2).next().unwrap().ordinal, 0);
+        assert_eq!(result.iter().find(|p| p.page_number == 2).unwrap().ordinal, 0);
     }
 
     #[test]
