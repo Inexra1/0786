@@ -15,6 +15,7 @@ MANIFEST = ROOT / "manifests/novamp-twolip-android10.xml"
 PRODUCTS = ROOT / "vendor/novamp/AndroidProducts.mk"
 PRODUCT = ROOT / "vendor/novamp/novamp_twolip.mk"
 README = ROOT / "vendor/novamp/README.md"
+DEVICE_AUDIT = ROOT / "docs/DEVICE-TREE-AUDIT.md"
 
 EXPECTED = {
     "device/xiaomi/twolip": (
@@ -38,7 +39,7 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    if not all(path.is_file() for path in (MANIFEST, PRODUCTS, PRODUCT, README)):
+    if not all(path.is_file() for path in (MANIFEST, PRODUCTS, PRODUCT, README, DEVICE_AUDIT)):
         fail("one or more required Novamp ROM configuration files are missing")
 
     try:
