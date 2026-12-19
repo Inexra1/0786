@@ -24,5 +24,7 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Check source preparation helper syntax
+        run: bash -n tools/prepare-android10-source.sh
       - name: Validate Novamp Android 10 product scaffolding
         run: python3 tools/test-rom-config.py
