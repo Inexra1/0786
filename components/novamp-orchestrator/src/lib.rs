@@ -69,6 +69,12 @@ impl Orchestrator {
 
     pub fn queued_len(&self) -> usize { self.scheduler.queued_len() }
     pub fn active_job(&self) -> Option<novamp_scheduler::ActiveJob> { self.scheduler.active() }
+
+    /// Obtain this before dispatching execution so another thread can signal
+    /// cancellation without needing a mutable borrow of the orchestrator.
+    pub fn cancellation_token(&self, id: u64) -> Option<novamp_scheduler::CancellationToken> {
+        self.scheduler.cancellation_token(id)
+    }
     pub fn model_state(&self) -> ModelState { self.lifecycle.state() }
 
     pub fn next_required_model(&self) -> Option<ModelKind> {
@@ -131,7 +137,9 @@ impl Orchestrator {
         }
 
         let job = self.start_next().map_err(ExecutionError::Orchestration)?;
-        let result = backend.infer(job.model, input);
+        let cancellation = self.scheduler.active().map(|active| active.cancellation_token())
+            .ok_or(ExecutionError::ActiveJobLost(job.id))?;
+        let result = backend.infer(job.model, input, &cancellation);
         let finished = self.finish_active(job.id);
         if !finished {
             return Err(ExecutionError::ActiveJobLost(job.id));
@@ -287,7 +295,7 @@ mod tests {
         fn unload(&mut self, model: ModelKind) -> Result<(), BackendError> {
             self.record(novamp_runtime::BackendOperation::Unload, format!("unload:{model:?}"))
         }
-        fn infer(&mut self, model: ModelKind, input: &str) -> Result<String, BackendError> {
+        fn infer(&mut self, model: ModelKind, input: &str, _cancellation: &novamp_scheduler::CancellationToken) -> Result<String, BackendError> {
             self.record(novamp_runtime::BackendOperation::Infer, format!("infer:{model:?}:{input}"))?;
             Ok("mock response".into())
         }
