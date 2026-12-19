@@ -5,6 +5,7 @@ on:
     paths:
       - "components/novamp-scheduler/**"
       - "components/novamp-runtime/**"
+      - "tools/build-llama-android.sh"
       - ".github/workflows/novamp-runtime.yml"
   pull_request:
     paths:
@@ -24,5 +25,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
+      - name: Check native build script syntax
+        run: bash -n tools/build-llama-android.sh
       - name: Run runtime policy tests
         run: cargo test --manifest-path components/novamp-runtime/Cargo.toml
