@@ -1,140 +1,66 @@
-# Android Runtime Integration Plan
+# Optional Android AI Runtime Integration Plan
 
-**Status:** implementation specification; no Android service or ROM integration exists yet.  
-**Target device:** Redmi Note 6 Pro (tulip / twolip).  
-**Platform research order:** Android 10 / API 29 first, Android 11 / API 30 close alternative. The selected platform remains gated on exact device-source and build validation.
+**Status:** future optional feature specification; no Android service or ROM integration exists.
+**Parent project:** Novamp OS, Android 10 / API 29, Redmi Note 6 Pro (`twolip`).
 
-## 1. Integration objective
+## 1. Objective
 
-Integrate the existing Rust controller, scheduler, orchestrator, and runtime policy into Android without making the AI appliance depend on root, Magisk, shell scripts, or direct kernel tuning.
-
-The Android layer is responsible for lifecycle, permissions, storage access, network binding, notifications, and platform diagnostics. The Rust core is responsible for deterministic routing, queue policy, model lifecycle policy, and memory admission. The inference engine is a replaceable backend behind a narrow interface.
+This document covers a later optional AI feature, not the Android ROM architecture or first bootable-ROM milestone. The vanilla Novamp OS must boot and remain useful without this component. The service is disabled by default and must not load a model or open a network listener at boot.
 
 ## 2. Proposed process boundary
 
-Initial target process layout:
+| Component | Responsibility |
+|---|---|
+| Optional Novamp AI app | User settings, explicit start/stop, document picker and status |
+| Optional bound service | Owns service lifecycle, request admission and coordination |
+| Native inference worker | Loads one model and performs inference on a dedicated worker thread |
+| Document worker | Bounded PDF extraction, OCR dispatch, indexing and retrieval |
+| Optional cloud adapter | Sends explicitly approved content only |
 
-| Process/component | Responsibility | Trust boundary |
-|---|---|---|
-| Novamp Android app | Setup, settings, document picker, client management, user-visible status | Handles user interaction and Android permissions |
-| Novamp service | Owns gateway lifecycle, request admission, and coordination | Authenticated local API; no arbitrary shell or filesystem access |
-| Native inference worker | Loads one model and performs inference on a dedicated worker thread | Receives validated jobs only; no direct network listener |
-| Document worker | PDF extraction, OCR dispatch, indexing and retrieval | Restricted inputs, bounded resource use, no arbitrary path access |
-| Optional cloud adapter | Sends explicitly approved minimal payloads | Disabled unless enabled and approved |
-
-For the first implementation, prefer a single Android app UID with a bound service and separate worker threads. Move parsers or inference into separate processes only when crash isolation or memory measurements justify the added IPC overhead. Do not create multiple model processes for different clients.
+Prefer an ordinary app UID and bound service. No root, Magisk, privileged Binder service or writable system partition is required.
 
 ## 3. Rust integration boundary
 
-Keep the existing crates platform-neutral:
+Keep the platform-neutral Rust controller, scheduler, runtime and orchestrator separate from Android. A future adapter may provide:
+- A monotonic clock.
+- Permission-aware memory readings.
+- App-private storage handles.
+- JNI or stable C ABI for Kotlin/Java.
+- A concrete replaceable inference backend.
+- Structured, redacted diagnostics.
 
-- novamp-controller: request intent and specialist selection.
-- novamp-scheduler: bounded queue, client priority, fairness, and model lifecycle.
-- novamp-runtime: model profile validation, memory admission, and backend contract.
-- novamp-orchestrator: serializes model lifecycle and executes admitted jobs.
-
-Add a small Android adapter crate/module later. It should provide:
-
-1. A monotonic clock source.
-2. A permission-aware MemAvailable reader.
-3. Model/document storage handles rooted in app-private directories.
-4. A JNI or stable C ABI boundary for Kotlin/Java.
-5. A concrete inference backend (llama.cpp remains a candidate, not a selected or integrated engine).
-6. Structured, redacted diagnostics.
-
-Do not let the Rust core construct arbitrary absolute paths from client input. Pass already-authorized file descriptors or validated opaque handles from the Android layer where practical.
-
-### JNI versus native executable
-
-Do not decide this solely from language preference.
-
-- **JNI/shared library:** preferred initial option if the native worker can be hosted cleanly inside the Android service process. It avoids a separate daemon lifecycle and simplifies app-private storage access, but requires careful thread attachment, exception boundaries, and ABI stability.
-- **Separate native executable:** consider only if process isolation or independent crash recovery proves valuable. It adds process supervision, IPC, SELinux/app sandbox considerations, and more lifecycle complexity.
-- **Binder system service:** not part of the first implementation. It would require platform integration, service registration, SELinux policy, and a strong reason to leave the ordinary app sandbox.
-
-The selected boundary must be documented and tested on the chosen Android API level before the backend is implemented.
+Never construct arbitrary paths from client input. Pass authorized handles or validated opaque IDs.
 
 ## 4. Service lifecycle and user control
 
-- The local AI service is off until the user explicitly starts it.
-- When the user starts a persistent LAN server, show an ongoing Android notification with a clear stop action, using the platform's foreground-service rules.
-- The user can stop the service immediately; stop must close the listener, reject new jobs, cancel or safely finish the active job, and release the model when safe.
-- On process death, do not automatically assume the model is resident. Reconstruct state from durable metadata and start unloaded.
-- On reboot, do not silently expose the LAN API. Require the configured explicit start policy; the safe default is stopped.
-- Do not keep the screen awake by default. Long inference may continue only under a user-visible service policy.
-- Avoid boot receivers, scheduled wakeups, or background polling until a measured requirement exists.
+- Off by default; explicit user start required.
+- If a LAN server is started, show an ongoing notification and stop action.
+- Stop closes the listener, rejects new jobs, cancels/finishes active work safely and unloads the model when possible.
+- On process death or reboot, reconstruct state with the model unloaded and service stopped by default.
+- No boot receiver, background polling or wake lock without a measured requirement.
 
-## 5. Local gateway contract
+## 5. Local gateway security
 
-The gateway must bind only to the selected private network interface and only while enabled. It must not bind to wildcard/public interfaces by default.
+If implemented, bind only to the selected private network interface while enabled. No wildcard/public listener, port forwarding or remote relay by default. Authenticate every sensitive route, bound uploads and queues, scope jobs to clients, and never accept shell commands or arbitrary file paths.
 
-Initial API surface (versioned under /v1):
+## 6. Memory policy
 
-| Route | Purpose | Required controls |
-|---|---|---|
-| POST /v1/jobs | Submit text/image/document task | Auth, request limits, client identity, queue bound |
-| GET /v1/jobs/{id} | Read job state/result | Auth, owner/client scope |
-| DELETE /v1/jobs/{id} | Cancel queued/active work | Auth, owner/client scope |
-| GET /v1/status | Coarse service/model/queue state | Auth; no private paths or secrets |
-| GET /v1/models | List installed model metadata | Auth; never expose raw filesystem paths |
-| POST /v1/documents | Import a document | Auth, size/type limits, staging and parser isolation |
-| GET /v1/documents | List library metadata | Auth, owner scope |
-| DELETE /v1/documents/{id} | Delete a document and derived index | Auth, explicit confirmation semantics |
-
-No route may accept a shell command, arbitrary local path, native library name, or unvalidated model path. Streaming responses must have bounded buffers and disconnect handling.
-
-## 6. Memory and worker policy
-
-- One active inference job and one resident heavyweight model by default.
-- The waiting queue is bounded; queue-full is an explicit client-visible response.
-- Primary-client preference must retain bounded fairness for secondary clients.
-- Admission uses a fresh MemAvailable snapshot, measured model profile, context/KV-cache estimate, scratch estimate, and safety reserve.
-- Swap/ZRAM capacity is not treated as equivalent to physical RAM.
-- A memory admission result is advisory, not a kernel reservation. Re-check before loading and handle allocation failure.
-- Model switching must unload the previous model fully before loading another.
-- Do not load OCR/VLM or a second specialist concurrently until device measurements prove it safe.
-- Native inference must run off the Android main thread.
-- Worker shutdown must be cooperative and bounded; force termination is a last-resort process-level recovery, not an ordinary cancellation path.
+One active inference job and one resident heavyweight model by default. Use measured model profiles and a safety reserve; treat swap/ZRAM as distinct from physical RAM. Re-check memory before loading and handle allocation failure. Run inference off the Android main thread.
 
 ## 7. Document pipeline
 
-1. Android document picker grants access to the selected source.
-2. Copy the source into an app-private staging directory using a generated identifier.
-3. Enforce file size and content limits before parsing.
-4. Extract text with page boundaries; preserve original page numbering.
-5. Send pages with insufficient text to OCR only when requested or required.
-6. Build a persistent index containing source ID, page number, chunk offsets, and extraction metadata.
-7. Retrieve a bounded set of relevant passages for a query.
-8. Return citations with the source title and page number.
-9. Keep original documents, indexes, and temporary parser files in separate directories with separate cleanup rules.
+Use Android's document picker, copy selected sources to app-private staging with generated IDs, enforce size/page limits, preserve page numbers, extract text, index with a deterministic local store and return page citations. OCR is on-demand. Keep originals separate from indexes.
 
-The initial implementation should use a deterministic local index (for example, SQLite FTS) before adding a vector database or embedding model. This reduces background services and makes the first document workflow easier to inspect and test.
+## 8. Implementation gates
 
-## 8. Implementation sequence
+1. First finish and validate the vanilla Novamp OS ROM.
+2. Add an optional app/service shell with no model backend.
+3. Integrate Rust through a narrow ABI and test lifecycle.
+4. Add authenticated LAN listener, off by default.
+5. Add one native inference backend and benchmark on the actual device.
+6. Add persistent document import/search and optional OCR.
+7. Test resource impact, process death, privacy and network isolation.
 
-1. Add Android app skeleton and service lifecycle with no model backend.
-2. Expose the Rust core through a small adapter and verify ABI/API behavior.
-3. Implement authenticated LAN listener with no document/model endpoints initially.
-4. Add queue/status/cancel API and lifecycle tests.
-5. Add concrete inference backend behind ModelBackend; benchmark one model only.
-6. Add private document import, text extraction, SQLite FTS index, and page citations.
-7. Add OCR and image understanding as on-demand capabilities.
-8. Add optional cloud adapters only after the consent and data-transfer boundary is implemented.
-9. Validate process death, memory pressure, offline behavior, two-client fairness, and reboot defaults on the actual phone.
+## 9. Not implemented
 
-## 9. Acceptance gates
-
-- [ ] App/service builds for the selected Android API and ARM64 ABI.
-- [ ] No root or privileged permission is required for ordinary operation.
-- [ ] LAN listener is absent when service is stopped and is not externally reachable.
-- [ ] Authentication and per-client authorization cover every sensitive route.
-- [ ] Rust core calls never block the Android main thread.
-- [ ] Process death leaves the model unloaded and user documents intact.
-- [ ] One model can load, infer, cancel, unload, and reload repeatedly on the phone.
-- [ ] Memory/thermal metrics are recorded during controlled device tests.
-- [ ] Document imports survive app restart and return correct page citations.
-- [ ] No cloud transfer occurs without explicit per-use approval.
-
-## 10. Not yet implemented
-
-This repository currently has platform-neutral Rust foundations and mock backend tests. It does not yet have the Android app, bound service, JNI/C ABI, gateway, authentication, SQLite document index, parser sandbox, llama.cpp integration, or device-validated memory profile. This document is a plan, not evidence those features exist.
+The repository has platform-neutral Rust foundations and a Kotlin app shell, but no Android service, JNI/C ABI, gateway, authentication, production SQLite adapter, parser sandbox, concrete inference backend or device-validated model profile. None is part of the first ROM milestone.
