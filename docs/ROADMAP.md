@@ -20,7 +20,7 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 - [ ] Sync LineageOS 17.1 and verify the exact device/common/kernel revisions.
 - [ ] Obtain permitted donor firmware packages and verify their provenance and hashes.
 - [ ] Extract the branch-matched vendor blobs locally with the pinned Android 10 helper; verify generated vendor makefiles, expected hashes and camera shim fixup. Keep blobs local and untracked.
-- [ ] Confirm physical partition layout, firmware and recovery compatibility from existing baseline evidence.
+- [ ] Confirm physical partition layout, firmware and recovery compatibility from existing baseline evidence. (BoardConfig declarations alone are not physical-device proof.)
 
 **Exit:** clean, revision-locked source checkout with validated local vendor inputs and a known build environment.
 
@@ -32,6 +32,7 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 - [ ] Omit bundled Google Apps, duplicate consumer apps, decorative effects and optional AI services.
 - [ ] Keep telephony dependencies until source and device tests justify removal.
 - [x] Verify the product makefile inheritance path against the pinned Android 10 build-system import logic.
+- [x] Audit pinned device/common BoardConfig and product inheritance; record partition, GPU, package-set and vendor security metadata caveats in `docs/DEVICE-TREE-AUDIT.md`.
 - [ ] Run the lunch/product configuration and verify package dependency closure against a complete synced source tree.
 - [ ] Preserve the known-good kernel LMK/lmkd/cgroup/ZRAM arrangement.
 
@@ -87,4 +88,4 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 
 ## Current truth
 
-The project has an Android 10 source decision, source-level audits, Novamp bootstrap product makefiles and a passing static product-configuration CI check, plus foundations for optional AI/document features and a separate Kotlin app shell. It does **not** yet have a complete Android source checkout, a successful Android lunch/configuration evaluation, validated vendor extraction, a ROM build, a boot image, a system image, or a Novamp OS device boot. No phone partition has been changed by this project.
+The project has an Android 10 source decision, source-level audits (including the pinned device-tree BoardConfig/product inheritance review), Novamp bootstrap product makefiles and a passing static product-configuration CI check, plus foundations for optional AI/document features and a separate Kotlin app shell. It does **not** yet have a complete Android source checkout, a successful Android lunch/configuration evaluation, validated vendor extraction, a ROM build, a boot image, a system image, or a Novamp OS device boot. No phone partition has been changed by this project.
