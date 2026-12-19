@@ -1,0 +1,30 @@
+name: Novamp document core
+
+on:
+  push:
+    paths:
+      - "components/novamp-documents/**"
+      - ".github/workflows/novamp-documents.yml"
+  pull_request:
+    paths:
+      - "components/novamp-documents/**"
+      - ".github/workflows/novamp-documents.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Test document core
+        working-directory: components/novamp-documents
+        run: cargo test --locked
+      - name: Clippy
+        working-directory: components/novamp-documents
+        run: cargo clippy --all-targets -- -D warnings
