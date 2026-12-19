@@ -1,6 +1,6 @@
-# Novamp AI Android app
+# Novamp AI Companion App (optional)
 
-This is the first native Android application shell for Novamp AI.
+This is a separate Android application shell retained for possible later use with Novamp OS. It is **not** the operating system and is not required for the vanilla ROM.
 
 - Application ID: `ai.novamp.app`
 - Minimum Android API: 29 (Android 10)
@@ -10,10 +10,7 @@ This is the first native Android application shell for Novamp AI.
 
 ## Current scope
 
-The launcher activity is a status and roadmap screen only. It intentionally
-reports the model runtime, document indexing, and LAN service as unavailable.
-The manifest requests no network, storage, microphone, camera, or privileged
-permissions. No model is loaded and no listener is opened.
+The launcher activity is a status and roadmap screen only. It intentionally reports the model runtime, document indexing, and LAN service as unavailable. The manifest requests no network, storage, microphone, camera, or privileged permissions. No model is loaded and no listener is opened.
 
 ## Build
 
@@ -23,6 +20,4 @@ With JDK 17, Gradle 8.9, and Android SDK platform 35 installed:
 gradle :app:assembleDebug
 ```
 
-The repository's Android workflow installs the required SDK and runs this
-build in CI. This module is not a ROM image and does not modify the device's
-installed Android system.
+The repository's Android workflow builds this APK independently. A successful APK build does not build, boot, or validate Novamp OS.
