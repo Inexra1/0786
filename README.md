@@ -45,6 +45,8 @@ See:
 - Read-only ADB capture helpers: `tools/capture-device-baseline.bat` (Windows CMD; preferred Windows workflow), `tools/capture-device-baseline.ps1` (Windows PowerShell), and `tools/capture-device-baseline.sh` (Bash)
 - [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
 - [Product package plan](docs/PRODUCT-PACKAGE-PLAN.md)
+- [Security and data-protection requirements](docs/SECURITY-AND-DATA-PROTECTION.md)
+- [Android runtime integration plan](docs/ANDROID-RUNTIME-INTEGRATION.md)
 
 ## Working principles
 
