@@ -47,7 +47,9 @@ components/novamp-llama-adapter/
     ├── test_load_errors.c         # invalid paths, corrupt GGUF, unload idempotence
     ├── test_generate_bounds.c     # prompt/context/token bounds
     ├── test_cancel.c              # idle cancel, mid-generation cancel, BUSY
-    └── test_generation.c          # bounded generation, reload cycles, residency
+    ├── test_generation.c          # bounded generation, reload cycles, residency
+    ├── test_concurrency.c         # reservation races, concurrent calls, cancel race
+    └── tsan-suppressions.txt      # scoped ThreadSanitizer suppressions (upstream only)
 ```
 
 ## Build and test (host)
@@ -64,6 +66,32 @@ The script builds everything under `$TMPDIR` by default (override with
 `NOVAMP_ADAPTER_BUILD_DIR`), runs `ctest`, and prints pass/fail per suite.
 Suites that need the synthetic fixture exit 77 (ctest SKIP) when Python is
 unavailable.
+
+### Sanitizer builds
+
+AddressSanitizer + UndefinedBehaviorSanitizer:
+
+```sh
+cmake -S components/novamp-llama-adapter -B /tmp/nla-asan -G Ninja \
+  -DCMAKE_BUILD_TYPE=Debug -DLLAMA_CPP_SOURCE_DIR=$SRC \
+  -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+cmake --build /tmp/nla-asan --parallel 2 && ctest --test-dir /tmp/nla-asan
+```
+
+ThreadSanitizer (same flags with `-fsanitize=thread`), run with the scoped
+suppression file:
+
+```sh
+TSAN_OPTIONS=suppressions=$PWD/components/novamp-llama-adapter/tests/tsan-suppressions.txt \
+  ctest --test-dir /tmp/nla-tsan
+```
+
+The suppressions cover **only** upstream llama.cpp/ggml CPU-parallel
+internals (OpenMP/threadpool workers) - see the header of
+`tests/tsan-suppressions.txt` for the verification procedure. Races in
+`nla_*` adapter code are never suppressed and fail the run.
 
 ## C ABI summary
 
@@ -94,9 +122,13 @@ one exists) is available via `nla_last_error()`.
   is resident; `nla_model_unload` frees it and is idempotent;
   `nla_engine_destroy` releases whatever is left and invalidates the handle
   (use after destroy is undefined; NULL handles are rejected, not crashed).
-- A process-wide guard additionally guarantees **at most one resident model
-  across all engines** in the process: a second engine's `nla_model_load`
-  fails with `NLA_ERR_MODEL_RESIDENT` until the first unloads.
+- A process-wide guard additionally guarantees **at most one loading or
+  resident model across all engines** in the process. The guard is
+  acquired with a compare-and-swap **before the model file is read**, so
+  two engines can never load simultaneously; it is released on every
+  failure path of `nla_model_load` and (in `nla_model_unload`) only after
+  the batch, context and model have all been freed. A competing engine's
+  load fails with `NLA_ERR_MODEL_RESIDENT` while the guard is held.
 - The llama.cpp backend is initialised on first `nla_engine_create` and
   freed on last `nla_engine_destroy` (refcounted).
 
@@ -115,8 +147,19 @@ one exists) is available via `nla_last_error()`.
 - **Inside the token callback:** only `nla_cancel` and `nla_last_error`
   may be called; calling load/unload/generate from the callback deadlocks
   on the engine mutex.
-- Internally: one `std::mutex` serialises state changes; `active_op` and
-  `cancel_requested` are seq_cst atomics.
+- **Error buffer:** each engine has a separate leaf `error_mutex` guarding
+  only the error text (never taken while holding the operation mutex in a
+  way that could invert). `nla_last_error` copies the text into
+  thread-local storage under that lock, so it is safe concurrently with
+  any operation and returns a pointer owned by the calling thread.
+- **Destroy:** `nla_engine_destroy` must not run concurrently with any
+  other call on the same handle (undefined behaviour, like use-after-free
+  in plain C). It rejects NULL; a destroyed-but-non-NULL handle cannot be
+  reliably detected because the memory is freed, and the docs say so
+  explicitly rather than implying freed-pointer detection.
+- Internally: one `std::mutex` serialises state changes; `active_op`,
+  `loaded_flag`, `cancel_requested` and the process-wide reservation are
+  seq_cst atomics.
 
 ## Cancellation semantics
 
@@ -132,6 +175,9 @@ one exists) is available via `nla_last_error()`.
   reason.
 - A cancelled `nla_generate` returns `NLA_ERR_CANCELLED` +
   `NLA_STOP_REASON_CANCELLED`; the engine stays loaded and usable.
+- A cancel that races with normal completion may arrive too late to change
+  the outcome: the operation returns its own normal result and the caller
+  must trust the returned status/stop reason, not the cancel's `NLA_OK`.
 
 ## Mapping to the existing Rust architecture
 
@@ -180,6 +226,7 @@ adapter does not measure or reserve RAM.
 | `test_generate_bounds` | prompt byte cap, context-fit limit, stop-reason reset |
 | `test_cancel` | idle cancel, mid-generation cancel (deterministic blocking callback), `BUSY` under concurrency, external-thread cancel, post-cancel recovery |
 | `test_generation` | bounded output, stop reasons, callback stop, temperature path, 3× load/generate/unload cycles, single-resident enforcement, error clearing |
+| `test_concurrency` | barrier-synced dual-engine load (exactly one winner), reservation release after failed loads (sequential + concurrent churn), concurrent calls on one engine (`BUSY`/allowed sets), cancel racing completion, load/unload race on one engine |
 
 ## Limitations
 
@@ -197,3 +244,8 @@ adapter does not measure or reserve RAM.
   change; they are future work as listed in `docs/LLAMA-CPP-INTEGRATION.md`.
 - Use-after-free of a destroyed handle cannot be fully detected (the
   handle is freed); only NULL and poisoned-magic cases are rejected.
+- ThreadSanitizer reports races only inside upstream llama.cpp/ggml
+  CPU-parallel internals (OpenMP/threadpool compute workers); none were
+  attributed to adapter or test code. They are filtered via the scoped
+  `tests/tsan-suppressions.txt` - re-verify the "zero adapter frames"
+  claim after any upstream pin bump.

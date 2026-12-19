@@ -92,7 +92,7 @@ if(NLA_BUILD_TESTS)
         set(NLA_HAVE_FIXTURE FALSE)
     endif()
 
-    foreach(t IN ITEMS test_lifecycle test_load_errors test_generate_bounds test_cancel test_generation)
+    foreach(t IN ITEMS test_lifecycle test_load_errors test_generate_bounds test_cancel test_generation test_concurrency)
         add_executable(${t} tests/${t}.c)
         target_link_libraries(${t} PRIVATE novamp_llama_adapter)
         target_compile_options(${t} PRIVATE -Wall -Wextra)

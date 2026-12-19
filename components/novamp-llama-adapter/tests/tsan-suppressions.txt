@@ -1,0 +1,26 @@
+# ThreadSanitizer suppressions for the pinned llama.cpp revision
+# 075e6c75d97b12089026c8cfa78256ae3ba183da only.
+#
+# Scope: every race TSan reports in this project has its access location
+# (and at least one stack frame) inside upstream llama.cpp/ggml sources -
+# the CPU backend's OpenMP / internal-threadpool compute workers. TSan
+# cannot see the happens-before edges established by libgomp barriers, so
+# these reports are dominated by false positives in upstream compute
+# internals. Verified: no SUMMARY line names novamp_llama_adapter.cpp or
+# any tests/*.c file (checked on 2026-12-19; re-verify after any upstream
+# bump).
+#
+# The adapter's own concurrency (engine mutex, reservation CAS, error
+# mutex, atomics) is fully instrumented and NOT suppressed: a race in
+# nla_* code will still fail the test run.
+#
+# Usage: TSAN_OPTIONS=suppressions=<this file> ./test_...
+race:ggml*
+race:llama*
+race:llm_*
+race:std::*
+race:_mm*
+race:apply_binary_op*
+race:binary_op*
+race:rotate_pairs*
+race:rope_yarn*

@@ -18,8 +18,25 @@
  *   - engine->cancel_requested (atomic) is the single cancellation flag,
  *     polled by the generation loop, by the llama.cpp progress callback
  *     (load) and by the context abort callback (decode);
- *   - nla_last_error / nla_model_is_loaded take no locks so they are safe
- *     from inside a token callback.
+ *   - engine->error_mutex (a leaf lock: it never acquires another lock)
+ *     guards the last_error buffer. set_error/clear_error/nla_last_error
+ *     all take it, so concurrent calls cannot race on the buffer.
+ *     nla_last_error copies the text into a thread-local buffer and
+ *     returns that copy, so the returned pointer stays valid for the
+ *     calling thread even while another thread writes a new error. It
+ *     never takes engine->mutex, so it is safe from a token callback;
+ *   - engine->loaded_flag (atomic) backs nla_model_is_loaded;
+ *   - NO call may run concurrently with nla_engine_destroy on the same
+ *     handle: destroy frees the memory, and a freed pointer cannot be
+ *     safely detected (the magic field is best-effort only).
+ *
+ * Process-wide single-model reservation:
+ *   g_resident_guard is claimed with compare_exchange BEFORE
+ *   llama_model_load_from_file runs, so at most one engine in the process
+ *   can be *loading or holding* a model at any time (not merely at most
+ *   one can end up resident). Every failure path releases the claim;
+ *   unload/destroy release it only after the model, context and batch
+ *   have been freed.
  */
 
 #include "novamp_llama_adapter.h"
@@ -40,6 +57,10 @@
 struct nla_engine {
     uint32_t magic;
     std::mutex mutex;
+    /* Guards last_error only. Leaf lock: never held while acquiring
+     * engine->mutex or g_backend_mutex, so callback reads cannot
+     * deadlock against a generation that is holding engine->mutex. */
+    mutable std::mutex error_mutex;
     std::atomic<int> active_op; /* ActiveOp */
     std::atomic<bool> cancel_requested;
     std::atomic<bool> loaded_flag;
@@ -47,8 +68,8 @@ struct nla_engine {
     llama_context * ctx;
     llama_batch_ext * batch;
     uint32_t context_tokens;
-    bool holds_resident_guard;
-    char last_error[NLA_ERROR_MESSAGE_CAPACITY];
+    bool holds_resident_guard; /* guarded by engine->mutex */
+    char last_error[NLA_ERROR_MESSAGE_CAPACITY]; /* guarded by error_mutex */
 };
 
 namespace {
@@ -88,24 +109,38 @@ void log_capture_callback(enum ggml_log_level /*level*/, const char * text, void
     g_last_log_line[len] = '\0';
 }
 
+/* All writes to engine->last_error go through error_mutex. g_last_log_line
+ * is thread_local (written by llama.cpp's log callback on whichever thread
+ * llama.cpp happens to log from) and is only read here on the calling
+ * thread, so appending it cannot race either. */
 void set_error(nla_engine * engine, const char * fmt, ...) {
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(engine->last_error, NLA_ERROR_MESSAGE_CAPACITY, fmt, args);
-    va_end(args);
-    /* Surface the upstream llama.cpp reason when we have one. */
-    if (g_last_log_line[0] != '\0') {
-        size_t used = strlen(engine->last_error);
-        if (used + 3 < NLA_ERROR_MESSAGE_CAPACITY) {
-            snprintf(engine->last_error + used,
-                     NLA_ERROR_MESSAGE_CAPACITY - used,
-                     " | llama.cpp: %.128s", g_last_log_line);
+    char detail[NLA_ERROR_MESSAGE_CAPACITY];
+    detail[0] = '\0';
+    const char * log_line = g_last_log_line; /* this thread's capture */
+    {
+        va_list args;
+        va_start(args, fmt);
+        vsnprintf(detail, NLA_ERROR_MESSAGE_CAPACITY, fmt, args);
+        va_end(args);
+        if (log_line[0] != '\0') {
+            size_t used = strlen(detail);
+            if (used + 3 < NLA_ERROR_MESSAGE_CAPACITY) {
+                snprintf(detail + used, NLA_ERROR_MESSAGE_CAPACITY - used,
+                         " | llama.cpp: %.128s", log_line);
+            }
         }
     }
+    std::lock_guard<std::mutex> lock(engine->error_mutex);
+    memcpy(engine->last_error, detail, NLA_ERROR_MESSAGE_CAPACITY);
+    /* Keep the buffer NUL-terminated even if detail filled it completely. */
+    engine->last_error[NLA_ERROR_MESSAGE_CAPACITY - 1] = '\0';
 }
 
 void clear_error(nla_engine * engine) {
-    engine->last_error[0] = '\0';
+    {
+        std::lock_guard<std::mutex> lock(engine->error_mutex);
+        engine->last_error[0] = '\0';
+    }
     g_last_log_line[0] = '\0';
 }
 
@@ -153,7 +188,20 @@ void end_op(nla_engine * engine) {
     engine->cancel_requested.store(false, std::memory_order_seq_cst);
 }
 
-/* Tear down resident llama.cpp objects. Caller holds engine->mutex. */
+/* Release this engine's claim on the process-wide single-model slot.
+ * Caller must hold engine->mutex. Safe to call on any engine that does
+ * not currently hold the claim. */
+void release_resident_guard(nla_engine * engine) {
+    if (engine->holds_resident_guard) {
+        engine->holds_resident_guard = false;
+        g_resident_guard.store(false, std::memory_order_seq_cst);
+    }
+}
+
+/* Tear down resident llama.cpp objects. Caller holds engine->mutex.
+ * Ordering contract: the process-wide reservation is released only AFTER
+ * every model/context/batch resource has been freed, so another engine
+ * can never start loading while this engine's memory is still resident. */
 void unload_locked(nla_engine * engine) {
     if (engine->batch != nullptr) {
         llama_batch_ext_free(engine->batch);
@@ -168,11 +216,8 @@ void unload_locked(nla_engine * engine) {
         engine->model = nullptr;
     }
     engine->loaded_flag.store(false, std::memory_order_seq_cst);
-    if (engine->holds_resident_guard) {
-        g_resident_guard.store(false, std::memory_order_seq_cst);
-        engine->holds_resident_guard = false;
-    }
     engine->context_tokens = 0;
+    release_resident_guard(engine); /* last: all resources already freed */
 }
 
 bool validate_load_params(const nla_load_params * params, nla_engine * engine, uint32_t * context_tokens) {
@@ -366,14 +411,21 @@ nla_status nla_engine_create(nla_engine ** out_engine) {
 }
 
 nla_status nla_engine_destroy(nla_engine * engine) {
-    if (!engine_valid(engine)) {
+    /* Only NULL is safely detectable. A destroyed handle points at freed
+     * memory: passing it here is undefined behaviour (reading magic may
+     * crash or spuriously succeed if the memory was reused). The caller
+     * must guarantee that no other call is in flight on this handle. */
+    if (engine == nullptr) {
         return NLA_ERR_INVALID_HANDLE;
+    }
+    if (engine->magic != kEngineMagic) {
+        return NLA_ERR_INVALID_HANDLE; /* best effort, not guaranteed */
     }
 
     {
         std::lock_guard<std::mutex> lock(engine->mutex);
-        unload_locked(engine);
-        engine->magic = 0; /* poison: later use is detected as invalid */
+        unload_locked(engine); /* also releases the process-wide claim */
+        engine->magic = 0; /* best-effort poison for stale-handle checks */
     }
     delete engine;
 
@@ -413,9 +465,6 @@ nla_status nla_model_load(nla_engine * engine,
                    ? NLA_ERR_INVALID_ARGUMENT
                    : NLA_ERR_LIMIT_EXCEEDED;
     }
-    /* From here on errors are written while the op is still published so
-     * nla_cancel (which only writes when idle) cannot race on last_error. */
-
     /* Publish ourselves as loading before touching shared state. */
     if (!try_begin_op(engine, ActiveOp::Load)) {
         return NLA_ERR_BUSY; /* load or generate already running */
@@ -423,15 +472,25 @@ nla_status nla_model_load(nla_engine * engine,
     std::lock_guard<std::mutex> lock(engine->mutex);
 
     if (engine->loaded_flag.load(std::memory_order_seq_cst)) {
-        end_op(engine);
         set_error(engine, "a model is already resident; unload it first");
-        return NLA_ERR_MODEL_RESIDENT;
-    }
-    if (g_resident_guard.load(std::memory_order_seq_cst)) {
         end_op(engine);
-        set_error(engine, "another engine in this process already holds a resident model");
         return NLA_ERR_MODEL_RESIDENT;
     }
+
+    /* Reserve the process-wide single-model slot BEFORE any model memory
+     * is read. From this point until the matching release, no other engine
+     * in this process may begin loading: two large models can never be
+     * resident or loading simultaneously. Every failure path below must
+     * call release_resident_guard(); success keeps the claim. */
+    bool expected = false;
+    if (!g_resident_guard.compare_exchange_strong(expected, true,
+                                                  std::memory_order_seq_cst)) {
+        set_error(engine,
+                  "another engine in this process is already loading or holding a model");
+        end_op(engine);
+        return NLA_ERR_MODEL_RESIDENT;
+    }
+    engine->holds_resident_guard = true;
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0; /* CPU-only: no GPU/Vulkan/NNAPI assumption */
@@ -444,10 +503,12 @@ nla_status nla_model_load(nla_engine * engine,
         const bool cancelled = engine->cancel_requested.load(std::memory_order_seq_cst);
         if (cancelled) {
             set_error(engine, "model load cancelled");
+            release_resident_guard(engine);
             end_op(engine);
             return NLA_ERR_CANCELLED;
         }
         set_error(engine, "failed to load model from '%.400s'", model_path);
+        release_resident_guard(engine);
         end_op(engine);
         return NLA_ERR_LOAD_FAILED;
     }
@@ -469,6 +530,7 @@ nla_status nla_model_load(nla_engine * engine,
     if (ctx == nullptr) {
         llama_model_free(model);
         set_error(engine, "failed to create llama context (n_ctx=%u)", (unsigned) context_tokens);
+        release_resident_guard(engine);
         end_op(engine);
         return NLA_ERR_LOAD_FAILED;
     }
@@ -478,26 +540,18 @@ nla_status nla_model_load(nla_engine * engine,
         llama_free(ctx);
         llama_model_free(model);
         set_error(engine, "failed to allocate decode batch");
+        release_resident_guard(engine);
         end_op(engine);
         return NLA_ERR_INTERNAL;
     }
 
-    /* Claim the process-wide single-resident slot. */
-    bool expected = false;
-    if (!g_resident_guard.compare_exchange_strong(expected, true)) {
-        llama_batch_ext_free(batch);
-        llama_free(ctx);
-        llama_model_free(model);
-        set_error(engine, "another engine in this process already holds a resident model");
-        end_op(engine);
-        return NLA_ERR_MODEL_RESIDENT;
-    }
-
+    /* Success: the reservation claimed before loading stays claimed and
+     * now guards this resident model. unload/destroy release it only
+     * after the resources below have been freed (see unload_locked). */
     engine->model = model;
     engine->ctx = ctx;
     engine->batch = batch;
     engine->context_tokens = context_tokens;
-    engine->holds_resident_guard = true;
     engine->loaded_flag.store(true, std::memory_order_seq_cst);
     end_op(engine);
     return NLA_OK;
@@ -514,10 +568,12 @@ nla_status nla_model_unload(nla_engine * engine) {
 }
 
 int32_t nla_model_is_loaded(const nla_engine * engine) {
-    if (!engine_valid(engine)) {
+    if (engine == nullptr) {
         return 0;
     }
-    /* Reading magic of a destroyed handle is undefined; documented. */
+    if (engine->magic != kEngineMagic) {
+        return 0; /* best effort: a destroyed handle is UB, see header */
+    }
     return engine->loaded_flag.load(std::memory_order_seq_cst) ? 1 : 0;
 }
 
@@ -773,10 +829,23 @@ nla_status nla_cancel(nla_engine * engine) {
 /* ------------------------------------------------------------------ */
 
 const char * nla_last_error(const nla_engine * engine) {
-    if (!engine_valid(engine)) {
-        return "";
+    /* Thread-local copy: the returned pointer is owned by the calling
+     * thread and stays valid until this thread's next nla_last_error call.
+     * Copying under error_mutex makes concurrent set_error/clear_error
+     * from other threads safe; only error_mutex is taken (never
+     * engine->mutex), so this is callable from inside a token callback. */
+    static thread_local char tls_copy[NLA_ERROR_MESSAGE_CAPACITY];
+    tls_copy[0] = '\0';
+    if (engine == nullptr) {
+        return tls_copy;
     }
-    return engine->last_error;
+    if (engine->magic != kEngineMagic) {
+        return tls_copy; /* best effort: a destroyed handle is UB */
+    }
+    std::lock_guard<std::mutex> lock(engine->error_mutex);
+    memcpy(tls_copy, engine->last_error, NLA_ERROR_MESSAGE_CAPACITY);
+    tls_copy[NLA_ERROR_MESSAGE_CAPACITY - 1] = '\0';
+    return tls_copy;
 }
 
 const char * nla_status_string(nla_status status) {

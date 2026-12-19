@@ -11,7 +11,14 @@
  *  - Ownership: an nla_engine owns at most one (model, context, batch)
  *    triple at a time. nla_engine_create allocates the engine;
  *    nla_engine_destroy releases everything the engine owns and invalidates
- *    the handle. Callers must not use a handle after destroy.
+ *    the handle. Callers must never use a handle after destroy: the memory
+ *    is freed, and a freed pointer cannot be safely detected (only NULL is
+ *    reliably detectable; magic-field checks are best effort at best).
+ *    Additionally, a process-wide reservation guarantees that at most one
+ *    engine is *loading or holding* a model at any moment: the reservation
+ *    is taken atomically before the model file is read and released on
+ *    every failure path, and only after all model/context resources are
+ *    freed on unload.
  *
  *  - Threading: every operation except nla_cancel, nla_last_error,
  *    nla_model_is_loaded, nla_status_string and nla_api_version is
@@ -21,10 +28,14 @@
  *    the main thread and from inside a token callback) to request
  *    cooperative interruption. Concurrent nla_generate/nla_model_load calls
  *    on the same engine return NLA_ERR_BUSY rather than corrupting state.
+ *    No call of any kind may run concurrently with nla_engine_destroy on
+ *    the same handle: destroy frees the handle's memory.
  *
  *  - Errors: every fallible entry point returns an nla_status. Detail text
- *    is bounded (NLA_ERROR_MESSAGE_CAPACITY bytes) and available through
- *    nla_last_error(). No exceptions, aborts or longjmps cross this ABI.
+ *    is bounded (NLA_ERROR_MESSAGE_CAPACITY bytes), guarded internally by
+ *    a dedicated lock, and published through nla_last_error() as a
+ *    thread-local copy (see its documentation). No exceptions, aborts or
+ *    longjmps cross this ABI.
  *
  *  - Bounds: prompt size, context size and generation length are all
  *    hard-capped by compile-time constants below; no call performs an
@@ -64,10 +75,10 @@ typedef struct nla_engine nla_engine;
 typedef enum nla_status {
     NLA_OK                      = 0,
     NLA_ERR_INVALID_ARGUMENT    = 1,  /* NULL/struct_size/range violation in inputs   */
-    NLA_ERR_INVALID_HANDLE      = 2,  /* NULL or destroyed engine                     */
+    NLA_ERR_INVALID_HANDLE      = 2,  /* NULL engine (destroyed handles are UB)       */
     NLA_ERR_INVALID_PATH        = 3,  /* model path unusable (empty/too long)         */
     NLA_ERR_LOAD_FAILED         = 4,  /* llama.cpp rejected the model file            */
-    NLA_ERR_MODEL_RESIDENT      = 5,  /* one resident model/context already exists    */
+    NLA_ERR_MODEL_RESIDENT      = 5,  /* an engine is loading or holds a model        */
     NLA_ERR_NOT_LOADED          = 6,  /* operation requires a resident model          */
     NLA_ERR_BUSY                = 7,  /* another load/generate is already running     */
     NLA_ERR_NO_ACTIVE_GENERATION = 8, /* nla_cancel called while nothing is running   */
@@ -145,10 +156,14 @@ void nla_gen_params_default(nla_gen_params * params);
 nla_status nla_engine_create(nla_engine ** out_engine);
 
 /*
- * Unloads anything resident, releases the llama.cpp backend when the last
- * engine is destroyed, and frees the handle. After this call the handle is
- * invalid; passing NULL or a non-engine pointer is undefined except for
- * NULL, which returns NLA_ERR_INVALID_HANDLE. Safe to call on an engine
+ * Unloads anything resident (releasing the process-wide reservation only
+ * after all model/context resources are freed), releases the llama.cpp
+ * backend when the last engine is destroyed, and frees the handle.
+ *
+ * NULL returns NLA_ERR_INVALID_HANDLE. Any other already-destroyed handle
+ * is undefined behaviour: the memory has been freed and this function
+ * cannot safely detect it. The caller must guarantee that no other call is
+ * in flight on this handle when destroy runs. Safe to call on an engine
  * whose model failed to load.
  */
 nla_status nla_engine_destroy(nla_engine * engine);
@@ -160,13 +175,19 @@ nla_status nla_engine_destroy(nla_engine * engine);
 /*
  * Load `model_path` and create the single resident context.
  *
+ * The process-wide single-model reservation is acquired atomically BEFORE
+ * the model file is read, so at most one engine in the process can be
+ * loading or holding a model at any time. Every failure path releases the
+ * reservation.
+ *
  * Fails with:
- *   NLA_ERR_INVALID_HANDLE   - NULL/destroyed engine
+ *   NLA_ERR_INVALID_HANDLE   - NULL engine
  *   NLA_ERR_INVALID_PATH     - NULL/empty/overlong path
  *   NLA_ERR_INVALID_ARGUMENT - bad struct_size or out-of-range fields
  *   NLA_ERR_LIMIT_EXCEEDED   - context_tokens outside the hard bounds
  *   NLA_ERR_MODEL_RESIDENT   - this engine already holds a model, or
- *                              another engine in this process holds one
+ *                              another engine in this process is currently
+ *                              loading or holds one
  *   NLA_ERR_BUSY             - a load/generate is already running here
  *   NLA_ERR_CANCELLED        - cancelled via nla_cancel during load
  *   NLA_ERR_LOAD_FAILED      - file missing, not a GGUF, corrupt, ...
@@ -180,13 +201,18 @@ nla_status nla_model_load(nla_engine * engine,
 
 /*
  * Free the resident model/context/batch. Idempotent: unloading an engine
- * with no model returns NLA_OK, and repeated unloads stay NLA_OK. Blocks
- * until an in-flight nla_generate on this engine finishes (use nla_cancel
- * to interrupt it first if calling from another thread).
+ * with no model returns NLA_OK, and repeated unloads stay NLA_OK. The
+ * process-wide reservation is released only after every resource has been
+ * freed. Blocks until an in-flight nla_generate on this engine finishes
+ * (use nla_cancel to interrupt it first if calling from another thread).
+ * NULL returns NLA_ERR_INVALID_HANDLE.
  */
 nla_status nla_model_unload(nla_engine * engine);
 
-/* 1 if a model+context is resident, else 0. Thread-safe, lock-free. */
+/*
+ * 1 if a model+context is resident, else 0. Thread-safe (atomic read).
+ * NULL returns 0. Passing a destroyed handle is undefined behaviour.
+ */
 int32_t nla_model_is_loaded(const nla_engine * engine);
 
 /* ------------------------------------------------------------------ */
@@ -208,10 +234,11 @@ int32_t nla_model_is_loaded(const nla_engine * engine);
  * Returns NLA_OK with a stop reason of MAX_TOKENS, END_OF_GENERATION or
  * CALLBACK_REQUESTED; NLA_ERR_CANCELLED when interrupted; NLA_ERR_BUSY when
  * another operation is running; NLA_ERR_NOT_LOADED without a model;
- * NLA_ERR_GENERATION_FAILED / NLA_ERR_TOKENIZE_FAILED / NLA_ERR_LIMIT_
- * EXCEEDED / NLA_ERR_INVALID_ARGUMENT for the corresponding failures.
- * Partial output may already have been streamed when a non-OK status is
- * returned for a failure that happens mid-generation.
+ * NLA_ERR_INVALID_HANDLE for a NULL engine; NLA_ERR_GENERATION_FAILED /
+ * NLA_ERR_TOKENIZE_FAILED / NLA_ERR_LIMIT_EXCEEDED / NLA_ERR_INVALID_
+ * ARGUMENT for the corresponding failures. Partial output may already have
+ * been streamed when a non-OK status is returned for a failure that
+ * happens mid-generation.
  */
 nla_status nla_generate(nla_engine * engine,
                         const char * prompt,
@@ -224,10 +251,14 @@ nla_status nla_generate(nla_engine * engine,
  * Request cooperative cancellation of the in-flight load or generate on
  * this engine. Thread-safe: may be called from any thread, including the
  * Android main thread and from inside the token callback. Returns
- * NLA_OK when a cancellation flag was set, or
- * NLA_ERR_NO_ACTIVE_GENERATION when nothing is running. The flag is
- * consumed by the running operation; a cancellation requested before an
- * operation starts has no effect.
+ * NLA_OK when a cancellation flag was set,
+ * NLA_ERR_NO_ACTIVE_GENERATION when nothing is running, or
+ * NLA_ERR_INVALID_HANDLE for a NULL engine. The flag is consumed by the
+ * running operation; a cancellation requested before an operation starts
+ * has no effect. A cancellation that races with operation completion may
+ * arrive too late to change the outcome (the operation reports its own
+ * normal result); callers that need certainty must check the status
+ * returned by nla_generate/nla_model_load.
  */
 nla_status nla_cancel(nla_engine * engine);
 
@@ -237,8 +268,14 @@ nla_status nla_cancel(nla_engine * engine);
 
 /*
  * Bounded detail for the most recent failing call on this engine ("" if
- * none). The pointer stays valid until the next nla_* call on the same
- * engine. Safe to call from a token callback.
+ * none). The engine's buffer is guarded by an internal lock and this
+ * function returns a copy in thread-local storage: the returned pointer
+ * belongs to the calling thread and stays valid until that thread's next
+ * nla_last_error call, even if other threads keep running operations.
+ * Never NULL. Safe to call concurrently with any operation and from
+ * inside a token callback (it never blocks on the engine's operation
+ * lock). NULL engine returns "". Passing a destroyed handle is undefined
+ * behaviour, like every other call.
  */
 const char * nla_last_error(const nla_engine * engine);
 
