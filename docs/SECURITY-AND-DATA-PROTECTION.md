@@ -1,7 +1,7 @@
 # Novamp Security and Data-Protection Requirements
 
 **Status:** design requirements; not an implementation or a security certification.  
-**Applies to:** Novamp AI OS, its model runtime, document library, local gateway, and optional cloud adapters.
+**Applies to:** Novamp AI, its model runtime, document library, local gateway, and optional cloud adapters.
 
 ## 1. Security objectives
 
