@@ -30,6 +30,21 @@ CREATE TABLE documents (
 CREATE INDEX documents_state_imported_idx
     ON documents(state, imported_at_utc DESC);
 
+-- A document cannot become visible until its complete, contiguous page set
+-- has been committed in the same transaction.
+CREATE TRIGGER documents_ready_requires_complete_pages
+BEFORE UPDATE OF state ON documents
+WHEN new.state = 'ready' AND old.state != 'ready'
+BEGIN
+    SELECT CASE
+        WHEN new.page_count < 1
+          OR (SELECT count(*) FROM pages WHERE document_id = new.id) != new.page_count
+          OR (SELECT min(page_number) FROM pages WHERE document_id = new.id) != 1
+          OR (SELECT max(page_number) FROM pages WHERE document_id = new.id) != new.page_count
+        THEN RAISE(ABORT, 'ready document requires complete contiguous pages')
+    END;
+END;
+
 CREATE TABLE pages (
     document_id TEXT NOT NULL,
     page_number INTEGER NOT NULL CHECK (page_number > 0),
