@@ -1,0 +1,6 @@
+# Device captures may contain identifiers and installed package details.
+/device-baselines/*
+!/device-baselines/.gitignore
+
+# Proprietary Android vendor blobs must never be committed.
+/vendor/

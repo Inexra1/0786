@@ -1,0 +1,12 @@
+[package]
+name = "novamp-scheduler"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Bounded, single-active-model request scheduler for Novamp AI OS"
+
+[lib]
+name = "novamp_scheduler"
+path = "src/lib.rs"
+
+[dependencies]
