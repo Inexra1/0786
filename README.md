@@ -30,7 +30,7 @@ This is a research order, not a final Android-version or installation decision. 
 
 ## Current status
 
-**Foundational Rust components, source audits, and build scaffolding.** The controller, scheduler, memory-admission runtime, and orchestrator have unit-tested foundations. A new dependency-free document-preparation crate now validates extracted pages and creates bounded, page-local passages. A pinned CPU-only llama.cpp Android build scaffold is also present.
+**Foundational Rust components, source audits, and build scaffolding.** The controller, scheduler, memory-admission runtime, and orchestrator have unit-tested foundations. A new dependency-free document core now validates extracted pages, creates bounded page-local passages, and models validated import metadata plus staging/ready/failed/deleting recovery transitions. A pinned CPU-only llama.cpp Android build scaffold is also present.
 
 This is not yet a working Android appliance: no ROM image has been compiled or booted, no concrete native inference adapter has been integrated, no actual model inference has been run, and the document core is not yet connected to PDF parsing, SQLite/FTS persistence, or Android storage. No proprietary vendor blobs have been committed, and no phone partition or boot configuration has been changed.
 
