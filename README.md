@@ -22,7 +22,7 @@ A dedicated, local-first AI appliance project targeting the Xiaomi Redmi Note 6 
 
 ## Platform direction
 
-The product is **Novamp AI OS**, a minimal Android appliance build. We are not locked to the LineageOS brand or to any prebuilt custom ROM.
+The product is **Novamp AI**, a local-first AI appliance built on a minimal Android platform. We are not locked to the LineageOS brand or to any prebuilt custom ROM.
 
 The current best-audited hardware-enablement reference is the LineageOS twolip device tree. Android 10 / LineageOS 17.1 is the first source candidate; Android 11 / LineageOS 18.1 is the close alternative. Other AOSP-derived ROM sources may be adopted if their exact device tree, shared Qualcomm tree, kernel, proprietary inputs, licences and build reproducibility pass review. Direct AOSP remains an option if it reduces unnecessary ROM-specific layers.
 
@@ -62,4 +62,4 @@ See:
 
 ## Scope note
 
-This repository is independent of the earlier Android 13 `novamp-os` project. Reuse from that project is allowed only after compatibility review.
+This repository maintains its own device and platform compatibility requirements. Any reused components must pass an explicit compatibility and licensing review.
