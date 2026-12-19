@@ -36,8 +36,42 @@ assert db.execute(
     "SELECT count(*) FROM chunk_fts WHERE chunk_fts MATCH 'Newton'"
 ).fetchone() == (1,)
 
+# Search is parameterized, page-cited, and works with Hindi and accented text.
+db.execute(
+    "INSERT INTO pages VALUES (?, ?, ?, ?)",
+    ("doc1", 2, "कक्षा गति गुरुत्वाकर्षण बल café physics", "text"),
+)
+db.execute(
+    "INSERT INTO chunks(document_id, page_number, ordinal, text) VALUES (?, ?, ?, ?)",
+    ("doc1", 2, 0, "कक्षा गति गुरुत्वाकर्षण बल café physics"),
+)
+search_sql = """
+    SELECT document_id, display_name, page_number, ordinal, text
+    FROM searchable_chunks
+    WHERE chunk_id IN (
+        SELECT rowid FROM chunk_fts WHERE chunk_fts MATCH ?
+    ) AND document_id = ?
+    ORDER BY page_number, ordinal
+    LIMIT ?
+"""
+hindi_hits = db.execute(
+    search_sql, ('"कक्षा" AND "गति"', "doc1", 5)
+).fetchall()
+assert len(hindi_hits) == 1 and hindi_hits[0][2] == 2
+accent_hits = db.execute(
+    search_sql, ('"cafe"', "doc1", 5)
+).fetchall()
+assert len(accent_hits) == 1 and accent_hits[0][2] == 2
+
+# A document filter is a bound value, never executable SQL.
+injection_like_id = "doc1' OR 1=1 --"
+assert db.execute(
+    search_sql, ('"Newton"', injection_like_id, 5)
+).fetchall() == []
+
 # FTS triggers keep updates and deletes synchronized.
-db.execute("UPDATE chunks SET text = ? WHERE document_id = ?", ("Classical mechanics", "doc1"))
+db.execute("UPDATE chunks SET text = ? WHERE document_id = ? AND page_number = ?",
+           ("Classical mechanics", "doc1", 1))
 assert db.execute(
     "SELECT count(*) FROM chunk_fts WHERE chunk_fts MATCH 'Newton'"
 ).fetchone() == (0,)
