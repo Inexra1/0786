@@ -47,11 +47,20 @@ PDFs are persistent user data, not model weights. Import once, retain originals,
 - Show which provider will receive data before sending it.
 - Never send a full textbook or private document automatically; send only the minimum selected excerpts after explicit approval.
 - API keys must be stored outside source control and never embedded in the ROM or browser client.
+- Treat all LAN clients and imported files as untrusted until authenticated and validated.
+- Keep private documents in app-private, credential-encrypted storage; do not expose arbitrary filesystem paths through the API.
+- See [Security and Data-Protection Requirements](SECURITY-AND-DATA-PROTECTION.md) for the threat model, encryption gates, upload controls, and release checklist.
 
 ## 7. Platform boundary
 
 Android 10 / API 29 on the tulip-specific LineageOS 17.1 device tree is the provisional first platform candidate. Android 11 / API 30 on LineageOS 18.1 is the close alternative; Android 9 / API 28 remains a fallback, not the default target. This is a research recommendation, not a boot-tested selection. Keep OS-specific services behind interfaces so inference and document layers can be tested independently. Android Go/low-RAM configuration does not guarantee a particular free-RAM amount. Confirm the actual phone baseline, kernel, vendor files, partition layout, graphics, Wi-Fi, storage, and recovery path before building or flashing.
 
-## 8. Reliability and observability
+## 8. Android integration boundary
+
+The Android app/service owns lifecycle, user permissions, storage grants, network binding, and notifications. Rust crates remain platform-neutral and own request routing, queue policy, model lifecycle, and memory admission. The inference engine is a replaceable backend. Normal operation must not require root. The initial implementation should use an ordinary app UID and bound service; a privileged Binder service or separate native daemon requires a measured, documented reason.
+
+See [Android Runtime Integration Plan](ANDROID-RUNTIME-INTEGRATION.md) for the proposed process boundary, API surface, service lifecycle, and implementation gates.
+
+## 9. Reliability and observability
 
 Record model load time, peak and idle memory, token throughput, queue wait, OCR latency, temperature, battery/charging state, and crash/restart events. Avoid logging document contents or API secrets. Provide a safe degraded mode if a specialist fails.
