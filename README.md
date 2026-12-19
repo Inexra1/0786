@@ -43,6 +43,7 @@ No complete Android source checkout or revision-locked manifest exists yet. No N
 ## Key documents
 
 - [ROM architecture and milestones](docs/ROM-ARCHITECTURE.md)
+- Android 10 device-source pins: `manifests/novamp-twolip-android10.xml` (not a complete Repo lockfile)
 - [Implementation roadmap](docs/ROADMAP.md)
 - [Android 10 / Android 11 source audit](docs/ANDROID-10-11-SOURCE-AUDIT.md)
 - [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
