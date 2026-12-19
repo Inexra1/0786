@@ -69,7 +69,6 @@ cmake -S "$source_dir" -B "$build_dir" -G Ninja \
   -DGGML_CUDA=OFF \
   -DGGML_HIP=OFF \
   -DGGML_VULKAN=OFF \
-  -DGGML_OPENCL=OFF \
   -DGGML_METAL=OFF \
   -DGGML_WEBGPU=OFF \
   -DGGML_LLAMAFILE=OFF \
