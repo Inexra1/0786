@@ -139,6 +139,9 @@ contract—not the production Android/SQLite repository implementation.
 The v1 schema includes a `BEFORE UPDATE` trigger for the transition to
 `ready`. It rejects publication unless the declared page count matches the
 stored page rows and page numbering is contiguous from 1 through that count.
+A second trigger rejects metadata deletion unless the row is first marked
+`deleting`, preserving the required order: hide from search, remove/confirm
+the external private blob, then delete the database row.
 The repository must insert pages/chunks and perform the state transition in one
 transaction. This guard prevents an incomplete import from becoming searchable
 even if an adapter forgets its own precondition check. The schema test verifies
