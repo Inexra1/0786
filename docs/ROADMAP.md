@@ -19,6 +19,7 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 - [ ] Verify branch-specific JDK, Clang, Python, host tools and package dependencies.
 - [ ] Sync LineageOS 17.1 and verify the exact device/common/kernel revisions.
 - [ ] Obtain permitted donor firmware packages and verify their provenance and hashes.
+- [ ] Extract the branch-matched vendor blobs locally; verify generated vendor makefiles and camera shim fixup.
 - [ ] Extract proprietary files using the exact Android 10 branch helper; keep blobs local and untracked.
 - [ ] Confirm physical partition layout, firmware and recovery compatibility from existing baseline evidence.
 
