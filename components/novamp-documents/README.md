@@ -122,8 +122,14 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 
-The repository-level SQLite schema checks run with:
+The repository-level SQLite checks run with:
 
 ```sh
 python3 tools/test-document-schema.py
+python3 tools/test-document-repository-contract.py
 ```
+
+The second script is a standard-library SQLite reference harness. It exercises
+unique-digest staging, duplicate detection, atomic completion rollback, ready-only
+search visibility, recoverable states, and two-phase deletion. It is a test
+contract—not the production Android/SQLite repository implementation.
