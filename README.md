@@ -40,6 +40,7 @@ See:
 - [Build host requirements](docs/BUILD-HOST-REQUIREMENTS.md)
 - [Returned device baseline and host preparation](docs/RETURNED-DEVICE-BASELINE.md)
 - [Baseline results template](docs/PHASE-2.5-RESULT-TEMPLATE.md)
+- [Low-spec laptop development workflow](docs/LOW-SPEC-HOST-WORKFLOW.md)
 - Read-only ADB capture helper: `tools/capture-device-baseline.sh`
 - [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
 - [Product package plan](docs/PRODUCT-PACKAGE-PLAN.md)
