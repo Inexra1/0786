@@ -1,66 +1,70 @@
-# System Architecture
+# Novamp OS Architecture
 
 ## 1. Design objective
 
-Build a local-first AI appliance on the Redmi Note 6 Pro. The phone hosts the models, document library, orchestration service, and local API. Other devices connect over the same trusted Wi-Fi network. The expected load is one primary client and at most one occasional secondary client.
+Build a barebones Android 10 custom ROM for the Redmi Note 6 Pro (`twolip` / vendor identity `tulip`). The first release is a small, stable, Google-app-free operating system. Optional Novamp AI and document services are later add-ons and are not part of the base boot path.
 
-## 2. High-level components
+Priorities:
+1. Correct hardware bring-up and reliable boot.
+2. Low idle RAM, CPU wakeups, background activity and storage footprint.
+3. Security, data integrity and a recoverable installation path.
+4. Essential Android functions: display, touch, storage, networking, audio, media, camera, charging and thermal reporting.
+5. Optional Novamp apps and AI features only after the base ROM is stable.
 
-1. **Local gateway** — authenticated HTTP interface, request validation, upload handling, streaming responses, and client priorities.
-2. **Council manager (master orchestrator)** — classifies a request, selects one or more specialists, plans the task, collects results, and produces a combined answer. It must be lightweight; it must not require a large model to remain resident.
-3. **Scheduler and model manager** — owns the inference queue, loads/unloads model processes, enforces memory budgets, and gives the primary client priority.
-4. **Specialist engines** — general language model, mathematics model, OCR, optional vision-language model, and deterministic calculator/validators.
-5. **Document intelligence engine** — imports PDFs, extracts text and page images, indexes chunks and metadata, retrieves relevant passages, and returns book/page citations.
-6. **Persistent storage** — model files, uploaded source documents, extracted text, indexes, settings, logs, and temporary cache kept in separate managed locations.
-7. **Optional cloud adapters** — provider-specific APIs behind an explicit consent and privacy boundary.
+## 2. Platform foundation
 
-## 3. Request flow
+Selected first source baseline: Android 10 / API 29 using the audited LineageOS 17.1 source family.
 
-1. Client authenticates to the local gateway.
-2. Gateway validates request size/type and assigns client priority.
-3. Council manager determines intent and required capabilities.
-4. Scheduler checks available memory and queues work.
-5. Required local specialist(s) are loaded on demand; unnecessary models remain unloaded.
-6. Document retrieval and deterministic tools supply evidence/calculations where relevant.
-7. Reviewer checks arithmetic, units, citations, and contradictions where feasible.
-8. Gateway streams the response and records minimal operational telemetry.
-9. Model manager unloads idle specialists and restores the configured memory reserve.
+- Device tree: `android_device_xiaomi_twolip`, commit `a3bd1bdd89f66571f6872aac23f726ca86e747f3`.
+- Shared tree: `android_device_xiaomi_sdm660-common`, commit `618ca9102fd2ecb0f8078857dbd838736355720e`.
+- Kernel: `android_kernel_xiaomi_sdm660`, commit `b36049da719928cadda6f06f7f128c1e93f2df05`.
+- Manifest branch: `lineage-17.1`, declaring AOSP base `android-10.0.0_r41`.
 
-## 4. Memory and concurrency policy
+These are audited source references, not a complete Repo lockfile or a successful build. Export a revision-locked manifest from the actual synced workspace before claiming reproducibility. Android 11 / LineageOS 18.1 is contingency only; never mix branch-specific device, vendor, kernel or extraction outputs.
 
-- Never launch a separate copy of the same model for each client.
-- Prefer one shared inference service and a bounded request queue.
-- Primary client has priority; secondary work waits when memory or thermal headroom is low.
-- Heavy specialist models run sequentially by default. Parallel execution is allowed only after measurements prove sufficient headroom.
-- Enforce memory thresholds, request timeouts, cancellation, and recovery after process failure.
-- Treat model file size and runtime memory as different measurements.
+## 3. Base ROM components
 
-## 5. Document library
+The vanilla product retains:
+- Android framework, SystemUI, Settings, package manager, permissions and core services.
+- Launcher, input methods, accessibility and setup.
+- Wi-Fi, Bluetooth, USB/ADB, networking, storage and MTP.
+- Display, graphics, touch, audio, media codecs and camera framework/HAL.
+- Battery, charging, thermal and power-management services.
+- SELinux enforcing and required device/vendor services.
+- Telephony dependencies initially, until source and device testing justify removal.
 
-PDFs are persistent user data, not model weights. Import once, retain originals, and build reusable page-aware indexes. Retrieval should return source title, page number, and relevant passage. Figures, tables, and equations need page-image fallback when text extraction is insufficient. Re-index only changed or newly imported documents.
+The vanilla product omits Google Apps, duplicate consumer apps, decorative effects, unnecessary customisation frameworks, always-on AI inference, OCR, document indexing and cloud connectors.
 
-## 6. Network and privacy
+## 4. Optional Novamp layer
 
-- Local-network-only by default; no public listener or port forwarding by default.
-- Authentication required even on the home network.
-- Cloud fallback is off unless the user enables it or approves a specific request.
-- Show which provider will receive data before sending it.
-- Never send a full textbook or private document automatically; send only the minimum selected excerpts after explicit approval.
-- API keys must be stored outside source control and never embedded in the ROM or browser client.
-- Treat all LAN clients and imported files as untrusted until authenticated and validated.
-- Keep private documents in app-private, credential-encrypted storage; do not expose arbitrary filesystem paths through the API.
-- See [Security and Data-Protection Requirements](SECURITY-AND-DATA-PROTECTION.md) for the threat model, encryption gates, upload controls, and release checklist.
+Existing Rust controller, scheduler, orchestrator, runtime and document components are optional software foundations. If later integrated, the Android app/service owns lifecycle, permissions, storage grants and user control; Rust owns deterministic routing, queue policy and memory admission; a replaceable native backend performs inference.
 
-## 7. Platform boundary
+The AI service is off by default. No model is loaded and no LAN listener is opened in the vanilla OS. A user must explicitly enable any optional service. Root, Magisk and writable system partitions are not prerequisites for normal operation.
 
-Android 10 / API 29 on the tulip-specific LineageOS 17.1 device tree is the provisional first platform candidate. Android 11 / API 30 on LineageOS 18.1 is the close alternative; Android 9 / API 28 remains a fallback, not the default target. This is a research recommendation, not a boot-tested selection. Keep OS-specific services behind interfaces so inference and document layers can be tested independently. Android Go/low-RAM configuration does not guarantee a particular free-RAM amount. Confirm the actual phone baseline, kernel, vendor files, partition layout, graphics, Wi-Fi, storage, and recovery path before building or flashing.
+The existing Kotlin app module is a companion-app shell only. It is not SystemUI, a launcher replacement, a platform service or the ROM itself.
 
-## 8. Android integration boundary
+## 5. Low-resource policy
 
-The Android app/service owns lifecycle, user permissions, storage grants, network binding, and notifications. Rust crates remain platform-neutral and own request routing, queue policy, model lifecycle, and memory admission. The inference engine is a replaceable backend. Normal operation must not require root. The initial implementation should use an ordinary app UID and bound service; a privileged Binder service or separate native daemon requires a measured, documented reason.
+Maximum-lightness is achieved by reducing unnecessary packages and persistent services while preserving hardware and platform correctness.
 
-See [Android Runtime Integration Plan](ANDROID-RUNTIME-INTEGRATION.md) for the proposed process boundary, API surface, service lifecycle, and implementation gates.
+- Begin with known-good Android 10 branch defaults.
+- Evaluate Go-compatible defaults only after inspecting the exact pinned branch.
+- Do not treat `ro.config.low_ram=true` as a complete low-RAM configuration.
+- Preserve kernel LMK, lmkd, cgroups and ZRAM for initial bring-up.
+- No speculative VM, governor, ZRAM, LMK or kernel tuning.
+- Measure idle PSS/RSS, MemAvailable, swap use, CPU wakeups, boot time, battery and thermals before/after isolated changes.
+- Keep optional AI processes absent from the vanilla image.
 
-## 9. Reliability and observability
+## 6. Security and recovery
 
-Record model load time, peak and idle memory, token throughput, queue wait, OCR latency, temperature, battery/charging state, and crash/restart events. Avoid logging document contents or API secrets. Provide a safe degraded mode if a specialist fails.
+Keep SELinux enforcing. Validate FBE and metadata-encryption support against the exact Android 10 device fstab, kernel, key-management stack and recovery. Do not copy encryption flags from another ROM by guesswork.
+
+No flash, wipe, repartition, recovery replacement or bootloader change is part of source development. Installation requires a verified full backup, tested restore route, exact partition-layout compatibility and known-good recovery path.
+
+## 7. Build and validation boundaries
+
+A full Android platform build requires a suitable x86_64 Linux host with SSD storage and adequate RAM. The reported 4 GB Windows laptop is for source editing, ADB, small tests and CI coordination; a Gradle app build is not a ROM build.
+
+ROM acceptance requires a complete source lock, validated local vendor inputs, a successful userdebug image build, static image/partition review, controlled first boot, essential hardware tests and repeatable resource measurements.
+
+See [ROM architecture](ROM-ARCHITECTURE.md), [platform strategy](PLATFORM-BASE-STRATEGY.md), [low-RAM audit](LOW-RAM-CONFIGURATION-AUDIT.md), [security requirements](SECURITY-AND-DATA-PROTECTION.md), and [build-host requirements](BUILD-HOST-REQUIREMENTS.md).
