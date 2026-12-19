@@ -22,6 +22,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - name: Validate SQLite document schema and FTS triggers
+        run: python3 tools/test-document-schema.py
       - name: Test document core
         working-directory: components/novamp-documents
         run: cargo test
