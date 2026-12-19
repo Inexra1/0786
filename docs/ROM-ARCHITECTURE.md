@@ -36,7 +36,7 @@ Android 11 / LineageOS 18.1 remains a contingency only if Android 10 fails a doc
 
 ## 3. Product and build layout
 
-The upstream device tree declares `lineage_twolip` as its product and uses `twolip` as the device codename. Novamp should introduce its own product makefile and product identity only after the upstream build target and inheritance chain have been verified.
+The upstream device tree declares `lineage_twolip` as its product and uses `twolip` as the device codename. The initial Novamp product layer now lives in `vendor/novamp/`: `AndroidProducts.mk` registers `novamp_twolip-userdebug` and `novamp_twolip-user`, while `novamp_twolip.mk` inherits the audited upstream `lineage_twolip.mk` and overrides the product identity. This deliberately preserves the upstream hardware configuration for the first build. It is a bootstrap product, not yet the final stripped-down package set.
 
 Proposed structure:
 
@@ -44,10 +44,10 @@ Proposed structure:
 - `device/xiaomi/sdm660-common/`: matching shared device configuration.
 - `kernel/xiaomi/sdm660/`: matching audited kernel source.
 - `vendor/xiaomi/tulip/` and shared vendor paths: locally extracted, branch-matched proprietary files; never commit these blobs.
-- `vendor/novamp/`: only Novamp-specific product configuration and optional components.
+- `vendor/novamp/`: Novamp product registration, product makefile, and later optional components.
 - `packages/apps/`: only apps approved for the minimal image.
 
-First engineering target: the source tree's `lineage_twolip-userdebug` equivalent, used to bring up and debug hardware. A release/user build is a later milestone. The exact Novamp lunch target name is not yet created or verified.
+First engineering target: `novamp_twolip-userdebug`. The product makefile is registered in the repository, but its actual discovery by the Android build system and lunch configuration remain pending a full source sync.
 
 ## 4. First image: vanilla
 
@@ -126,7 +126,8 @@ A full source sync/build needs a separate adequately provisioned x86_64 Linux ho
 
 ### M1 — Minimal product definition
 - [x] Define vanilla keep/omit policy.
-- [ ] Add Novamp product makefiles without modifying upstream device enablement unnecessarily.
+- [x] Add Novamp product makefiles without modifying upstream device enablement unnecessarily.
+- [ ] Run lunch/product configuration against the complete synced Android 10 source tree.
 - [ ] Validate package inheritance and dependency closure.
 
 ### M2 — First ROM build
@@ -153,7 +154,7 @@ A full source sync/build needs a separate adequately provisioned x86_64 Linux ho
 
 - Android 10 is the selected target, but no Novamp Android 10 ROM has been compiled or booted.
 - The LineageOS 17.1 device/common/kernel commits above were source-audited, not built together in this repository.
-- A complete Repo lockfile, vendor extraction, product makefiles, boot image and system image are still pending.
+- A complete Repo lockfile, vendor extraction, successful lunch/configuration evaluation, boot image and system image are still pending. Novamp product makefiles now exist as unbuilt bootstrap scaffolding.
 - The existing Kotlin module is an Android app shell, not an operating system.
 - Existing AI components are foundations/interfaces, not a working on-device AI system.
 - No phone partitions or boot configuration have been changed by this project.
