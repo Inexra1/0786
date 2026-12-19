@@ -1,87 +1,89 @@
-# Implementation Roadmap
+# Novamp OS Implementation Roadmap
 
-This roadmap is gated: a phase is complete only when its acceptance checks pass on the target device or in reproducible CI. A successful desktop build alone does not prove phone compatibility.
+A phase is complete only when its stated checks pass. Source research, an app APK, or a successful host-side unit test does not count as a bootable ROM.
 
-## Phase 0 — Repository and requirements baseline
+## Phase 0 — Product and source baseline
 
-- [x] Create independent repository and record project goals.
-- [x] Document architecture, candidate model stack, and device validation plan.
-- [ ] Add contribution rules and branch ownership for parallel work.
+- [x] Select Android 10 / API 29.
+- [x] Select LineageOS 17.1 as the first hardware-enablement source baseline.
+- [x] Record audited twolip, sdm660-common and kernel commits.
+- [x] Define a vanilla, Google-app-free, maximum-lightness product policy.
+- [ ] Add contribution rules and clear branch ownership.
+- [ ] Sync the complete source tree and export a revision-locked Repo manifest.
 
-**Exit:** requirements are agreed, project boundaries are clear, and no unverified hardware claim is presented as fact.
+**Exit:** selected source is fully pinned and the build environment is reproducible.
 
-## Phase 1 — Device and Android foundation
+## Phase 1 — Build host and source preparation
 
-- Inspect exact tulip partition table, boot/recovery layout, vendor image, firmware, kernel source/config, and Treble status.
-- Complete the read-only physical-device baseline and confirm the exact tulip variant, partition layout, kernel configuration, current firmware, and recovery/restore path.
-- Treat Android 10 / API 29 on LineageOS 17.1 as the provisional first build candidate; retain Android 11 / API 30 on LineageOS 18.1 as the close alternative and Android 9 / API 28 as fallback.
-- Confirm lawful local access to all required proprietary donor files and the build-host capacity before syncing/building.
-- Build a minimal GApps-free system first, preserving the stock kernel LMK configuration for initial bring-up.
-- Verify boot, display, touch, storage, Wi-Fi, USB/ADB, audio, camera, sensors, charging, SELinux, and thermal reporting in a controlled test plan.
-- Test recovery and rollback before any installation attempt. Do not flash until a complete backup and restore path are verified.
+- [ ] Select an adequately provisioned x86_64 Linux host with SSD storage.
+- [ ] Verify branch-specific JDK, Clang, Python, host tools and package dependencies.
+- [ ] Sync LineageOS 17.1 and verify the exact device/common/kernel revisions.
+- [ ] Obtain permitted donor firmware packages and verify their provenance and hashes.
+- [ ] Extract proprietary files using the exact Android 10 branch helper; keep blobs local and untracked.
+- [ ] Confirm physical partition layout, firmware and recovery compatibility from existing baseline evidence.
 
-**Exit:** repeatable build and successful physical-device smoke tests. No assumption based solely on generic Treble support.
+**Exit:** clean, revision-locked source checkout with validated local vendor inputs and a known build environment.
 
-## Phase 2 — Native inference runtime
+## Phase 2 — Minimal Novamp product layer
 
-- Build an ARM64 inference runtime with the lowest practical supported Android API level (initial target API 28), then validate it on the chosen Android 10/API 29 or Android 11/API 30 platform.
-- Measure baseline RAM/CPU/temperature before loading models.
-- Validate one small quantized general model, then the maths specialist.
-- Validate tokenizer, context limits, prompt formatting, cancellation, and unload/reload behaviour.
-- Add deterministic calculator and unit checks.
+- [ ] Create a Novamp product makefile and product identity on top of the audited twolip device configuration.
+- [ ] Keep upstream device, shared-tree and kernel changes minimal.
+- [ ] Start from the vanilla keep-list: framework, SystemUI, Settings, launcher, permissions, Wi-Fi, Bluetooth, USB/ADB, storage, audio/media, camera, thermal/charging, SELinux and required vendor services.
+- [ ] Omit bundled Google Apps, duplicate consumer apps, decorative effects and optional AI services.
+- [ ] Keep telephony dependencies until source and device tests justify removal.
+- [ ] Verify package dependency closure and build-time inheritance.
+- [ ] Preserve the known-good kernel LMK/lmkd/cgroup/ZRAM arrangement.
 
-**Exit:** stable repeated inference on the phone with recorded peak memory, latency, and thermal behaviour.
+**Exit:** product configuration resolves cleanly and package removals have documented dependency evidence.
 
-## Phase 3 — Council manager and scheduler
+## Phase 3 — First ROM build (not an app build)
 
-- Implement lightweight intent routing and capability registry.
-- Add model lifecycle manager and memory-aware queue.
-- Add primary/secondary client priority and request cancellation.
-- Add safe fallback when a specialist is unavailable or crashes.
+- [ ] Build the initial engineering/userdebug image on the selected Linux host.
+- [ ] Preserve full build logs and the resolved manifest lock.
+- [ ] Inspect image contents, image sizes, SELinux policy and build warnings.
+- [ ] Compare generated images against the actual device partition layout.
+- [ ] Do not flash as part of this phase.
 
-**Exit:** correct routing in tests; bounded memory and queue behaviour under two-client tests.
+**Exit:** reproducible vanilla Android 10 images generated successfully and pass static compatibility review.
 
-## Phase 4 — Document intelligence
+## Phase 4 — Controlled boot and hardware bring-up
 
-- Add persistent PDF import, metadata, extraction, OCR fallback, chunking, and page-aware indexing.
-- Support search across multiple books and selected chapter/book scopes.
-- Retrieve only relevant excerpts into model context.
-- Return book/page references and inspect figures when text extraction is inadequate.
-- Support add, remove, replace, and re-index operations.
+- [ ] Verify a complete backup and tested restore/recovery route before any installation.
+- [ ] Boot using a controlled, device-appropriate test route.
+- [ ] Validate display, touch, storage, Wi-Fi, Bluetooth, USB/ADB, audio, media codecs, camera, sensors, charging, thermal reporting and SELinux enforcing.
+- [ ] Record boot logs, crashes, idle RAM, battery and temperature.
+- [ ] Keep the existing working installation recoverable.
 
-**Exit:** answers can be traced to the correct uploaded source and page; indexes survive reboot and model replacement.
+**Exit:** repeatable boot and essential hardware smoke tests pass.
 
-## Phase 5 — Education workflows
+## Phase 5 — Maximum-lightness refinement
 
-- Add Physics, Chemistry, and Mathematics routing profiles.
-- Add equation and diagram workflows, formula/unit checks, and deterministic arithmetic validation.
-- Test with representative textbook questions and mark unsupported cases clearly.
+- [ ] Capture repeatable idle and controlled-workload baselines.
+- [ ] Remove only reviewed unnecessary apps/services, one change at a time.
+- [ ] Evaluate Android 10 Go-compatible defaults against the pinned branch.
+- [ ] Measure RAM, CPU wakeups, boot time, battery and thermal effects.
+- [ ] Change kernel LMK, cgroups, ZRAM or VM tunables only with source evidence, measurements and rollback.
 
-**Exit:** evaluation set passes agreed accuracy, citation, and abstention thresholds.
+**Exit:** measured improvement without regressions in stability or hardware support.
 
-## Phase 6 — Local network service
+## Phase 6 — Optional Novamp features
 
-- Provide authenticated local API and browser interface.
-- Support text, image, and PDF uploads; streaming; job status; and cancellation.
-- Test one primary client plus one occasional secondary client.
-- Keep service private to the LAN by default.
+- [ ] Add selected Novamp-branded utility apps.
+- [ ] Keep AI runtime, models, document indexing/OCR and LAN gateway optional and disabled by default.
+- [ ] Integrate and test AI inference independently of the base ROM.
+- [ ] Verify resource isolation and security before enabling any network service.
 
-**Exit:** stable Wi-Fi use across repeated sessions and device restarts.
+**Exit:** optional features can be installed/enabled without increasing the idle footprint of the vanilla image.
 
-## Phase 7 — Optional cloud adapters
+## Phase 7 — Release hardening
 
-- Add DeepSeek first, then optional OpenAI and Gemini adapters.
-- Use official APIs only; no consumer-site automation.
-- Require explicit consent, show provider/data transfer, and enforce spending limits.
-- Keep secrets outside Git and client-side code.
+- [ ] Verify encryption, SELinux, update/recovery and backup/restore behaviour.
+- [ ] Run long-duration idle, media, camera, storage-full and thermal tests.
+- [ ] Publish reproducible source lock, build instructions, known limitations and checksums.
+- [ ] Produce a release only after the device acceptance gates pass.
 
-**Exit:** user can disable cloud completely; no document leaves the device without an explicit approval path.
+**Exit:** reproducible release candidate with a tested recovery path and published validation report.
 
-## Phase 8 — Optimization and release hardening
+## Current truth
 
-- Long-duration, thermal, storage-full, crash-recovery, offline, and two-client tests.
-- Verify backup/restore of documents and settings.
-- Reduce idle RAM, startup time, and unnecessary background services.
-- Publish reproducible build instructions and known limitations.
-
-**Exit:** release checklist and measured performance report completed.
+The project has an Android 10 source decision and source-level audits, plus foundations for optional AI/document features and a separate Kotlin app shell. It does **not** yet have a complete Android source checkout, Novamp product makefiles, validated vendor extraction, a ROM build, a boot image, a system image, or a Novamp OS device boot. No phone partition has been changed by this project.
