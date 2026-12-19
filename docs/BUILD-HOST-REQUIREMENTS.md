@@ -160,7 +160,7 @@ Both pinned tulip device-tree snapshots expose the same product makefile and lun
 
 For a future first compile/bring-up, the source tree's declared `lineage_twolip-userdebug` lunch target is the appropriate initial engineering target to evaluate. This is a source-level target identification only; it does not mean a build has succeeded or that this variant is approved for installation. A final low-RAM appliance release configuration may require a separately reviewed product configuration.
 
-The product makefile inherits the full-phone Lineage configuration and full-base telephony product. It is therefore not already an Android Go product. A low-RAM/Go configuration is still a separate engineering task and must be validated against the earlier lmkd, kernel LMK, cgroup, and ZRAM findings. Do not assume selecting the userdebug target or setting a low-RAM property alone creates a safe Go build.
+The initial Novamp bootstrap product now inherits the upstream `lineage_twolip.mk`, which itself inherits the full-phone Lineage configuration and full-base telephony product. This preserves the device's known hardware/product dependencies but is not yet a stripped-down Android Go product. A low-RAM/Go configuration and any package removals remain separate engineering tasks; validate them against the earlier lmkd, kernel LMK, cgroup and ZRAM findings. Do not assume selecting the userdebug target or setting a low-RAM property alone creates a safe Go build.
 
 ### Exact device product files inspected
 
