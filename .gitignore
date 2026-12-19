@@ -1,0 +1,17 @@
+# Novamp AI appliance repository ignores (host build outputs only).
+# Mirrors the foundation-docs entries plus local adapter build artifacts.
+
+# Device captures may contain identifiers and installed package details.
+/device-baselines/*
+!/device-baselines/.gitignore
+
+# Proprietary Android vendor blobs must never be committed.
+/vendor/
+
+# Native build outputs
+/out/
+
+# Adapter host build directories (also created under $TMPDIR by default)
+/components/novamp-llama-adapter/build/
+/components/novamp-llama-adapter/build-*/
+*.gguf
