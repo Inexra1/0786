@@ -40,9 +40,6 @@ else:
     raise AssertionError("incomplete document was allowed to become ready")
 
 assert db.execute(
-    "SELECT page_number FROM searchable_chunks WHERE document_id = 'doc1'"
-).fetchone() == (1,)
-assert db.execute(
     "SELECT count(*) FROM chunk_fts WHERE chunk_fts MATCH 'Newton'"
 ).fetchone() == (1,)
 
@@ -60,6 +57,10 @@ db.execute(
     "UPDATE documents SET state = 'ready', extractor_version = ? WHERE id = ?",
     ("pdftext-1", "doc1"),
 )
+
+assert db.execute(
+    "SELECT page_number FROM searchable_chunks WHERE document_id = 'doc1' ORDER BY page_number"
+).fetchall() == [(1,), (2,)]
 search_sql = """
     SELECT document_id, display_name, page_number, ordinal, text
     FROM searchable_chunks
