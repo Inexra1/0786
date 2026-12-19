@@ -70,4 +70,4 @@ The vanilla image must pass:
 
 ## 7. Current boundary
 
-This is a package policy, not a completed package manifest. Exact `PRODUCT_PACKAGES`, product inheritance, overlays, init services and vendor dependencies must be checked against the pinned Android 10 source. No package has yet been removed from a Novamp ROM image because no ROM image has been built.
+This is a package policy, not a completed minimal package manifest. The initial `vendor/novamp/novamp_twolip.mk` deliberately inherits the upstream `lineage_twolip.mk` to preserve its known device configuration. That also inherits LineageOS common-phone packages and optional components; it is a bootstrap product, not yet the final minimum-package image. Exact `PRODUCT_PACKAGES`, product inheritance, overlays, init services and vendor dependencies must be checked against the pinned Android 10 source before any removals. No package has yet been removed from a Novamp ROM image because no ROM image has been built.
