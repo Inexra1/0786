@@ -72,6 +72,12 @@ These transitions are in-memory policy primitives. The SQL schema stores the
 corresponding states, but no Rust transaction adapter yet coordinates the
 in-memory model, SQLite commits, original-file moves, or startup recovery.
 
+## Search API boundary
+
+`SearchRequest::new` bounds user query length and result count, validates an optional generated document ID, and converts ordinary text into quoted FTS5 terms joined with `AND`. The persistence adapter must bind `fts_expression()` as a SQL parameter and apply `result_limit()` as a bound integer; it must never interpolate either value into SQL text. The optional document filter is also a value, not a SQL fragment. `SearchHit` carries the original document ID, display name, one-based page number, chunk ordinal, and a bounded excerpt; adapters should validate hits before returning them to the answer layer.
+
+This is query/citation policy only. No SQLite connection, ranking implementation, or retrieval execution is included in the Rust crate yet.
+
 ## Tests
 
 Run from this directory:
