@@ -45,6 +45,15 @@ BEGIN
     END;
 END;
 
+-- Require the explicit deleting state before metadata removal. The platform
+-- adapter must remove/confirm absence of the external blob before this DELETE.
+CREATE TRIGGER documents_delete_requires_deleting_state
+BEFORE DELETE ON documents
+WHEN old.state != 'deleting'
+BEGIN
+    SELECT RAISE(ABORT, 'document must be marked deleting before removal');
+END;
+
 CREATE TABLE pages (
     document_id TEXT NOT NULL,
     page_number INTEGER NOT NULL CHECK (page_number > 0),
