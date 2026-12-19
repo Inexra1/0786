@@ -16,7 +16,11 @@ impl ContentDigest {
             return Err(MetadataError::InvalidDigest);
         }
         let mut bytes = [0u8; 32];
-        for (index, pair) in value.as_bytes().chunks_exact(2).enumerate() {
+        let (pairs, remainder) = value.as_bytes().as_chunks::<2>();
+        if !remainder.is_empty() {
+            return Err(MetadataError::InvalidDigest);
+        }
+        for (index, pair) in pairs.iter().enumerate() {
             let high = hex_value(pair[0]).ok_or(MetadataError::InvalidDigest)?;
             let low = hex_value(pair[1]).ok_or(MetadataError::InvalidDigest)?;
             bytes[index] = (high << 4) | low;
