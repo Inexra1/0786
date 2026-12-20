@@ -202,11 +202,13 @@ class MainActivity : Activity() {
                     }
                 }
                 messages.add(ChatMessage("assistant",
-                    "Saved to your phone's Novamp library: ${savedNames.joinToString(", ")}."))
+                    "Saved to your phone's Novamp library: ${savedNames.joinToString(", ")}.",
+                    agentName = AgentCatalog.get(AgentId.SCHOLAR).displayName))
             } else {
                 messages.add(ChatMessage("assistant",
                     "The file(s) are attached to this conversation. They have not been added to your permanent library. " +
-                    "You can ask me to save them whenever you want."))
+                    "You can ask me to save them whenever you want.",
+                    agentName = AgentCatalog.get(AgentId.CORE).displayName))
             }
             pendingFiles.clear()
         } else {
