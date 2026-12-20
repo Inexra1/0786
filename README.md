@@ -1,78 +1,82 @@
-# Novamp OS
+# Novamp
 
-A barebones Android 10 custom ROM project for the Xiaomi Redmi Note 6 Pro (`twolip`; vendor/product codename `tulip`).
+A local-first, six-agent AI system for the Xiaomi Redmi Note 6 Pro. The first delivery is an installable Android companion app; a customised ROM is a later, optional phase.
 
-## Project direction
+## Current product direction
 
-**Novamp OS is an operating-system project first.** The first milestone is a minimal, Google-app-free, bootable Android 10 ROM. Its AI layer is strictly local and offline: no cloud inference, remote AI APIs, mandatory accounts, telemetry, or background model downloads. Compact models are loaded on demand, one at a time, and must pass real-device memory and stability tests before inclusion.
+**Build and validate Novamp AI as an app first.** The initial compatibility target is Android 10 / API 29 on the Redmi Note 6 Pro, using the user's selected crDroid 6.10 Vanilla ZIP as a candidate test environment after independent archive and device checks. Android 9–11 are the allowed platform family. The ZIP has not been installed or device-tested by this project.
+
+- No GApps or Google Play Services dependency.
+- No cloud inference, remote AI APIs, telemetry uploads, or mandatory accounts.
+- Wi-Fi may be used to obtain the app, model files and offline language packs.
+- All inference, OCR, document retrieval and speech recognition run locally.
+- The lightweight controller remains available; only one large generative model is resident at a time.
+- Keep the user's current phone installation untouched until a separate, deliberate installation decision.
+
+## Six-agent design
+
+| Agent | Name | Responsibility |
+|---|---|---|
+| A | Novamp Core | Main chatbox, command understanding, delegation and final response |
+| B | Novamp Logic | Deeper reasoning and multi-step problem solving |
+| C | Novamp Vision | Local OCR and text extraction from images/scans |
+| D | Novamp Scholar | Search locally imported documents and retrieve passages |
+| E | Novamp Lingua | Translation and language assistance using a shared local model |
+| F | Novamp Voice | Offline speech recognition |
+
+The six agents are logical specialists, not six simultaneously resident LLMs. C, D and F primarily use dedicated local tools; E can reuse the language model; B's separate model remains optional pending device benchmarks. See [Agent execution contract](docs/AGENT-EXECUTION-CONTRACT.md).
 
 ## Target device
 
 - Device: Xiaomi Redmi Note 6 Pro
-- Device-tree codename: `twolip`
-- Vendor/product codename: `tulip`
-- SoC: SDM636 is the stronger current identification from kernel machine/hardware output; Android properties also report SDM660, so the discrepancy remains documented pending device-tree corroboration.
-- RAM: 4 GB installed class; Linux reported 3,761,840 kB usable (~3.59 GiB).
-- Internal storage: 64 GB advertised capacity.
+- Device codename: `tulip` (some source/device-tree projects use `twolip`; verify each artifact against its own maintainer documentation)
+- SoC class: Snapdragon 636 / ARM64
+- RAM: 4 GB installed class; Linux previously reported about 3.59 GiB visible
+- Storage: 64 GB advertised capacity
 
-## Selected platform
+## AI model and runtime candidates
 
-- Android 10 / API 29.
-- LineageOS 17.1 source baseline, used as a device-enablement reference rather than a requirement to ship the LineageOS brand.
-- Audited device tree: `a3bd1bdd89f66571f6872aac23f726ca86e747f3`.
-- Audited shared Qualcomm tree: `618ca9102fd2ecb0f8078857dbd838736355720e`.
-- Audited kernel: `b36049da719928cadda6f06f7f128c1e93f2df05`.
-- The complete Repo source lockfile has not yet been generated. These source references are not proof of a successful build.
+- Main model candidate: Qwen2.5 0.5B Instruct, quantized GGUF Q4.
+- Smaller fallback: SmolLM2 360M Instruct, quantized GGUF Q4.
+- Optional reasoning candidate: Qwen2.5 1.5B Instruct Q4, only if memory and speed benchmarks pass.
+- Runtime candidate: llama.cpp on ARM64 CPU.
+- OCR candidate: a mobile offline OCR engine.
+- Document search: local text extraction and SQLite FTS.
+- Voice recognition: Vosk or another validated offline engine.
 
-Android 11 / LineageOS 18.1 is retained only as a fallback if Android 10 fails a documented compatibility, build or stability gate. Do not mix branch-specific device, vendor, kernel or extraction files.
+These are candidates, not device-certified components. File size is not peak RAM usage. Every model/runtime/engine must pass exact artifact, licence, compatibility, memory, latency and stability checks on the phone.
 
-## First image policy
+## Repository implementation status
 
-The first target is a vanilla, Google-app-free engineering ROM. Keep core Android, Settings, SystemUI, launcher, Wi-Fi, Bluetooth, USB/ADB, storage, audio, media, camera, thermal, charging, SELinux and required Qualcomm/vendor services. Keep telephony dependencies until source analysis and device testing prove they can be removed safely.
+The repository currently contains:
+- Kotlin Android application shell targeting Android 9–11.
+- Six-agent catalog and deterministic bootstrap task router.
+- Rust controller, scheduler, orchestrator and runtime lifecycle/memory contracts.
+- Local document import/search foundations.
+- llama.cpp Android build scaffold and integration notes.
+- Android ROM/device research retained for a possible later custom-ROM phase.
 
-Omit bundled Google apps, duplicate consumer apps, decorative effects, optional customisation frameworks and all always-on AI services. Local AI is an optional add-on after the base ROM is stable; it must not consume RAM when unused.
-
-Maximum-lightness will be achieved through measured package/service reduction and branch-compatible defaults—not blind kernel, LMK, ZRAM, cgroup or VM-tunable changes.
-
-## Local AI direction
-
-The first compact model candidates are Qwen2.5 0.5B Instruct Q4 (primary benchmark candidate) and SmolLM2 360M Instruct Q4 (smaller fallback). TinyLlama 1.1B Q4 and Qwen2.5 1.5B Q4 remain experimental and are not defaults. Model file size is not peak RAM usage; no candidate is certified until measured on the actual phone. See [Local AI architecture](docs/LOCAL-AI-ARCHITECTURE.md).
-
-## Current status
-
-**Architecture and source research only; no ROM build or boot yet.** The repository contains Rust foundations for a future optional AI layer, document import/search contracts and schema tests, a Kotlin Android app shell, and a pinned llama.cpp build scaffold. These are not a bootable ROM and do not prove on-device inference.
-
-No complete Android source checkout or revision-locked manifest exists yet. Novamp bootstrap product makefiles, source-level package and init-service audits, a local donor archive hash recorder with a CI test, and static configuration checks now exist, but have not been evaluated by the Android build system. Proprietary vendor extraction, boot/system image generation and physical-device ROM testing remain pending. No phone partitions, recovery or boot configuration have been changed by this project.
-
-## Key documents
-
-- [ROM architecture and milestones](docs/ROM-ARCHITECTURE.md)
-- Android 10 device-source pins: `manifests/novamp-twolip-android10.xml` (not a complete Repo lockfile)
-- [Implementation roadmap](docs/ROADMAP.md)
-- [Android 10 / Android 11 source audit](docs/ANDROID-10-11-SOURCE-AUDIT.md)
-- [Platform base strategy](docs/PLATFORM-BASE-STRATEGY.md)
-- [Low-RAM configuration audit](docs/LOW-RAM-CONFIGURATION-AUDIT.md)
-- [Product package policy](docs/PRODUCT-PACKAGE-PLAN.md)
-- [Build host requirements](docs/BUILD-HOST-REQUIREMENTS.md)
-- [First Android 10 build workflow](docs/FIRST-BUILD-WORKFLOW.md)
-- [Android 10 vs Android 11 base decision](docs/ANDROID10-VS-ANDROID11-BASE-DECISION.md)
-- [Pinned twolip device-tree audit](docs/DEVICE-TREE-AUDIT.md)
-- [Baseline hardware-package dependency matrix](docs/BASELINE-PACKAGE-DEPENDENCY-MATRIX.md)
-- [Android 10 init and device-service audit](docs/INIT-SERVICE-AUDIT.md)
-- [Vendor blob provenance and extraction audit](docs/VENDOR-BLOB-PROVENANCE.md)
-- Local donor archive hash recorder: `tools/record-donor-firmware.py` (inventory only; does not authenticate or extract blobs)
-- [Device capability profile](docs/DEVICE-CAPABILITY-PROFILE.md)
-- [Security and data-protection requirements](docs/SECURITY-AND-DATA-PROTECTION.md)
-- [Android runtime integration plan](docs/ANDROID-RUNTIME-INTEGRATION.md)
-- [Document library design](docs/DOCUMENT-LIBRARY-DESIGN.md)
-- [Optional llama.cpp integration](docs/LLAMA-CPP-INTEGRATION.md)
-- [Local-only AI architecture](docs/LOCAL-AI-ARCHITECTURE.md)
+The Kotlin router is an initial fallback, not the final language-model intelligence of Novamp Core. The app does not yet perform end-to-end model inference, OCR, speech recognition or specialist handoff. No ROM has been built or installed by this repository.
 
 ## Development constraints
 
-1. Keep the current phone installation untouched during source development.
-2. Use a suitable x86_64 Linux build host for the full Android platform; the reported 4 GB Windows laptop is for editing, ADB and small tests.
-3. Keep proprietary blobs, donor firmware archives, credentials and raw device captures out of Git.
-4. Preserve SELinux enforcing and Android data-protection requirements.
-5. Do not tune kernel memory policy without source verification and repeatable measurements.
-6. Do not attempt installation until backup, recovery, partition and restore gates pass.
+1. App-first: prove the six-agent system on a compatible Android 10–11 installation before any ROM work.
+2. Keep the current phone installation untouched until the user explicitly chooses otherwise and compatibility/backup/restore checks are complete.
+3. No GApps or Google Play Services dependency.
+4. No network permission for core inference; Wi-Fi downloads are a separate user-controlled setup step.
+5. Keep proprietary blobs, donor firmware, credentials and personal device captures out of Git.
+6. Use CI or a suitable build host for Android builds; do not assume the 4 GB Windows laptop can build a full Android ROM.
+7. Do not claim a model or ROM works until it has been tested on the actual device.
+
+## Key documents
+
+- [Six-agent execution contract](docs/AGENT-EXECUTION-CONTRACT.md)
+- [Local AI architecture](docs/LOCAL-AI-ARCHITECTURE.md)
+- [Model stack evaluation](docs/MODEL-STACK.md)
+- [Android app module](app/README.md)
+- [ROM architecture and future milestones](docs/ROM-ARCHITECTURE.md)
+- [Android runtime integration](docs/ANDROID-RUNTIME-INTEGRATION.md)
+- [Document library design](docs/DOCUMENT-LIBRARY-DESIGN.md)
+- [llama.cpp integration](docs/LLAMA-CPP-INTEGRATION.md)
+- [Device capability profile](docs/DEVICE-CAPABILITY-PROFILE.md)
+- [Security and data protection](docs/SECURITY-AND-DATA-PROTECTION.md)
