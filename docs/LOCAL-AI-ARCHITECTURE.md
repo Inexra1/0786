@@ -4,7 +4,7 @@
 
 Novamp is a **local-only, six-agent AI application**. All inference and specialist processing must run on the Redmi Note 6 Pro itself. No cloud inference, hosted AI fallback, remote model API, analytics upload, or mandatory account is part of the design. Wi-Fi may be used to download the application, models and offline language packs; it is not used for inference.
 
-The first delivery is an Android app. The user's selected crDroid 6.10 Android 10 Vanilla package is a candidate test environment, not an installed or device-validated base. Android 9–11 are the allowed compatibility family, with Android 10 / API 29 as the primary target. A custom ROM is a later optional phase.
+The first delivery is an Android app. The user's current test environment is Havoc OS based on Android 10, confirmed through ADB as API 29 on the Redmi Note 6 Pro. Android 9–11 are the allowed compatibility family, with Android 10 / API 29 as the primary target. A custom ROM is a later optional phase.
 
 ## Target device and constraints
 
@@ -92,7 +92,7 @@ Model file size is not runtime RAM usage. KV cache, context length, tokenizer, r
 
 ## Acceptance gates
 
-1. Build/install the app on Android 10 without GApps or Google Play Services.
+1. Build/install the app on the user's Havoc OS Android 10 environment without GApps or Google Play Services.
 2. Verify core inference in airplane mode.
 3. Load Qwen2.5 0.5B Q4 on the actual phone; record cold-load time, tokens/second, peak PSS, thermal behaviour and battery impact.
 4. Repeat with SmolLM2 360M Q4.
