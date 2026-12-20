@@ -33,6 +33,7 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 - [ ] Keep telephony dependencies until source and device tests justify removal.
 - [x] Verify the product makefile inheritance path against the pinned Android 10 build-system import logic.
 - [x] Audit pinned device/common BoardConfig and product inheritance; record partition, GPU, package-set and vendor security metadata caveats in `docs/DEVICE-TREE-AUDIT.md`.
+- [x] Build a source-level baseline keep/review matrix for the pinned Qualcomm hardware package groups in `docs/BASELINE-PACKAGE-DEPENDENCY-MATRIX.md`.
 - [ ] Run the lunch/product configuration and verify package dependency closure against a complete synced source tree.
 - [ ] Preserve the known-good kernel LMK/lmkd/cgroup/ZRAM arrangement.
 
