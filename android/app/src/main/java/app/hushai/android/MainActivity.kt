@@ -46,7 +46,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.google.android.play.core.review.ReviewManagerFactory
 
 data class Message(val content: String, val isUser: Boolean, val isStreaming: Boolean = false)
 
@@ -549,17 +548,6 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                                             val title = messages.firstOrNull { it.isUser }?.content?.take(40) ?: "New chat"
                                                             convoDB.save(Conversation(currentConvoId, title, messages.filter { !it.isStreaming }, modelTier, System.currentTimeMillis()))
                                                             savedConvos = convoDB.loadAll()
-                                                            // Review prompt after 4th successful response
-                                                            val responseCount = chatContext.getSharedPreferences("offlineai", 0).getInt("response_count", 0) + 1
-                                                            chatContext.getSharedPreferences("offlineai", 0).edit().putInt("response_count", responseCount).apply()
-                                                            if (responseCount == 4) {
-                                                                try {
-                                                                    val reviewManager = ReviewManagerFactory.create(chatContext)
-                                                                    reviewManager.requestReviewFlow().addOnSuccessListener { reviewInfo ->
-                                                                        reviewManager.launchReviewFlow(chatContext as android.app.Activity, reviewInfo)
-                                                                    }
-                                                                } catch (_: Exception) {}
-                                                            }
                                                         }
                                                         // engine stays loaded for next message
                                                     },
