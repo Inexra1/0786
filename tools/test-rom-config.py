@@ -16,6 +16,7 @@ PRODUCTS = ROOT / "vendor/novamp/AndroidProducts.mk"
 PRODUCT = ROOT / "vendor/novamp/novamp_twolip.mk"
 README = ROOT / "vendor/novamp/README.md"
 DEVICE_AUDIT = ROOT / "docs/DEVICE-TREE-AUDIT.md"
+PACKAGE_MATRIX = ROOT / "docs/BASELINE-PACKAGE-DEPENDENCY-MATRIX.md"
 
 EXPECTED = {
     "device/xiaomi/twolip": (
@@ -39,7 +40,7 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    if not all(path.is_file() for path in (MANIFEST, PRODUCTS, PRODUCT, README, DEVICE_AUDIT)):
+    if not all(path.is_file() for path in (MANIFEST, PRODUCTS, PRODUCT, README, DEVICE_AUDIT, PACKAGE_MATRIX)):
         fail("one or more required Novamp ROM configuration files are missing")
 
     try:
@@ -112,9 +113,19 @@ def main() -> None:
     if "No full Android source tree has been synced" not in readme_text:
         fail("vendor README must state the current build boundary")
 
+    audit_text = DEVICE_AUDIT.read_text(encoding="utf-8")
+    for token in ("VENDOR_SECURITY_PATCH := 2018-11-01", "3,221,225,472 bytes", "2,147,483,648 bytes", "Adreno 512", "not proof"):
+        if token not in audit_text:
+            fail(f"device-tree audit missing required caveat {token!r}")
+
+    matrix_text = PACKAGE_MATRIX.read_text(encoding="utf-8")
+    for token in ("KEEP — baseline", "REVIEW — later only", "camera provider", "SELinux", "No package removals"):
+        if token.lower() not in matrix_text.lower():
+            fail(f"package dependency matrix missing required guardrail {token!r}")
+
     print(
-        "PASS: Novamp Android 10 local manifest pins, product discovery "
-        "entries, product identity, and bootstrap status are consistent."
+        "PASS: Novamp Android 10 source pins, product registration, product identity, "
+        "bootstrap status, device-tree caveats, and package-reduction guardrails are consistent."
     )
     print(
         "NOTE: static repository check only; no Android source sync, "
