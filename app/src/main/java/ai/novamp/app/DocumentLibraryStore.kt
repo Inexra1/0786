@@ -23,7 +23,7 @@ class DocumentLibraryStore(context: Context) {
         return target
     }
 
-    fun import(file: File, requestedName: String? = null): ImportedDocument {
+    fun saveToLibrary(file: File, requestedName: String? = null): ImportedDocument {
         require(file.isFile && file.canonicalPath.startsWith(incomingDir.canonicalPath)) {
             "Only files attached in this chat can be imported."
         }
