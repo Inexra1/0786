@@ -239,29 +239,44 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                 cursor?.use { if (it.moveToFirst()) { val idx = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (idx >= 0) name = it.getString(idx) } }
             } catch (_: Exception) {}
             pdfName = name.substringAfterLast("/").substringAfterLast(":")
-            val extracted = PdfReader.extractFromUri(chatContext, uri)
-            if (extracted == "[OCR_NEEDED]") {
-                messages = messages + Message("🔍 Scanning with OCR...", isUser = false)
+            val mimeType = chatContext.contentResolver.getType(uri) ?: ""
+            if (mimeType.startsWith("image/")) {
+                messages = messages + Message("🖼️ $pdfName attached. Vision AI is scanning it locally...", isUser = false)
                 scope.launch {
-                    val ocrText = PdfReader.extractWithOCR(chatContext, it, maxChars = docCharBudget)
-                    if (ocrText.startsWith("⚠️") || ocrText.startsWith("Error")) {
+                    val imageText = ImageTextReader.extract(chatContext, uri, maxChars = docCharBudget)
+                    if (imageText.startsWith("⚠️")) {
                         pdfText = null
-                        messages = messages.dropLast(1) + Message(ocrText, isUser = false)
+                        messages = messages.dropLast(1) + Message(imageText, isUser = false)
                     } else {
-                        pdfText = ocrText.take(docCharBudget)
-                        val totalPages = try { PdfReader.getPageCount(chatContext, it) } catch (_: Exception) { 0 }
-                        val pagesRead = minOf(5, totalPages)
-                        val pageMsg = if (totalPages > 5) "$pagesRead of $totalPages pages analyzed (device limit)" else "$totalPages pages analyzed"
-                        messages = messages.dropLast(1) + Message("📄 $pdfName — $pageMsg. Ask me anything.", isUser = false)
+                        pdfText = imageText
+                        messages = messages.dropLast(1) + Message("🖼️ $pdfName scanned. Ask Master AI to read or explain it.", isUser = false)
                     }
                 }
             } else {
-                pdfText = extracted.take(docCharBudget)
-                val totalPages = try { PdfReader.getPageCount(chatContext, it) } catch (_: Exception) { 0 }
-                if (totalPages > 0) {
-                    messages = messages + Message("📄 $pdfName loaded ($totalPages pages). Ask me anything.", isUser = false)
+                val extracted = PdfReader.extractFromUri(chatContext, uri)
+                if (extracted == "[OCR_NEEDED]") {
+                    messages = messages + Message("🔍 Scanning with OCR...", isUser = false)
+                    scope.launch {
+                        val ocrText = PdfReader.extractWithOCR(chatContext, uri, maxChars = docCharBudget)
+                        if (ocrText.startsWith("⚠️") || ocrText.startsWith("Error")) {
+                            pdfText = null
+                            messages = messages.dropLast(1) + Message(ocrText, isUser = false)
+                        } else {
+                            pdfText = ocrText.take(docCharBudget)
+                            val totalPages = try { PdfReader.getPageCount(chatContext, uri) } catch (_: Exception) { 0 }
+                            val pagesRead = minOf(5, totalPages)
+                            val pageMsg = if (totalPages > 5) "$pagesRead of $totalPages pages analyzed (device limit)" else "$totalPages pages analyzed"
+                            messages = messages.dropLast(1) + Message("📄 $pdfName — $pageMsg. Ask me anything.", isUser = false)
+                        }
+                    }
                 } else {
-                    messages = messages + Message("📄 $pdfName loaded. Ask me anything.", isUser = false)
+                    pdfText = extracted.take(docCharBudget)
+                    val totalPages = try { PdfReader.getPageCount(chatContext, uri) } catch (_: Exception) { 0 }
+                    if (totalPages > 0) {
+                        messages = messages + Message("📄 $pdfName loaded ($totalPages pages). Ask me anything.", isUser = false)
+                    } else {
+                        messages = messages + Message("📄 $pdfName loaded. Ask me anything.", isUser = false)
+                    }
                 }
             }
 
@@ -501,7 +516,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).navigationBarsPadding(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (modelTier != "swift") { IconButton(onClick = { filePicker.launch(arrayOf("application/pdf", "text/plain", "text/html", "text/csv", "text/markdown", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword")) }) { Icon(Icons.Default.Add, "Attach", tint = Color.Gray) } }
+                    if (modelTier != "swift") { IconButton(onClick = { filePicker.launch(arrayOf("image/*", "application/pdf", "text/plain", "text/html", "text/csv", "text/markdown", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword")) }) { Icon(Icons.Default.Add, "Attach", tint = Color.Gray) } }
                     OutlinedTextField(
                         value = inputText, onValueChange = { inputText = it },
                         modifier = Modifier.weight(1f),
