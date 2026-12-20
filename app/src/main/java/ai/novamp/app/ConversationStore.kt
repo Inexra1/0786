@@ -50,7 +50,7 @@ class ConversationStore(context: Context) {
             val messages = JSONArray()
             conversation.messages.forEach { message ->
                 val names = JSONArray()
-                message.attachmentNames.forEach(names::put)
+                message.attachmentNames.forEach { name -> names.put(name) }
                 messages.put(JSONObject().put("role", message.role)
                     .put("text", message.text).put("attachments", names))
             }
