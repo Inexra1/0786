@@ -7,7 +7,8 @@ import org.json.JSONObject
 data class ChatMessage(
     val role: String,
     val text: String,
-    val attachmentNames: List<String> = emptyList()
+    val attachmentNames: List<String> = emptyList(),
+    val agentName: String? = null
 )
 
 data class SavedConversation(
@@ -35,7 +36,7 @@ class ConversationStore(context: Context) {
                             val names = buildList {
                                 for (k in 0 until namesJson.length()) add(namesJson.optString(k))
                             }
-                            add(ChatMessage(message.optString("role"), message.optString("text"), names))
+                            add(ChatMessage(message.optString("role"), message.optString("text"), names, message.optString("agentName").takeIf { it.isNotBlank() }))
                         }
                     }
                     add(SavedConversation(item.optString("id"), item.optString("title"), messages))
@@ -52,7 +53,7 @@ class ConversationStore(context: Context) {
                 val names = JSONArray()
                 message.attachmentNames.forEach { name -> names.put(name) }
                 messages.put(JSONObject().put("role", message.role)
-                    .put("text", message.text).put("attachments", names))
+                    .put("text", message.text).put("attachments", names).put("agentName", message.agentName ?: ""))
             }
             array.put(JSONObject().put("id", conversation.id)
                 .put("title", conversation.title).put("messages", messages))
