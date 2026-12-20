@@ -204,3 +204,40 @@ If more confirmation is needed, inspect the active `dumpsys mount` / `dumpsys vo
 - The no-output grep does not disprove fstab use: a file can be automatically discovered by init without a literal reference in the searched init scripts.
 - Internal `/data` encryption remains not configured in the supplied likely-active fstab. Treat this as a security compatibility issue for the current ROM and a platform requirement to address in Novamp. The device reports first API level 27; AOSP's rule that internal metadata encryption is mandatory applies to devices launching with Android 11 or later, so do not misstate that launch-time requirement as automatically applying to this Android 8.1-era device. FBE has been supported since Android 7. Evaluate FBE and metadata encryption for Novamp as explicit security design requirements with hardware, key-management, and recovery compatibility validation.
 
+
+
+## 10. Android 10 / Havoc OS validation environment — 2026-12-20
+
+The user has now installed Havoc OS based on Android 10 on the Redmi Note 6 Pro and supplied a fresh read-only ADB capture. This supersedes the earlier Android 14 / API 34 software identity for the current test environment. Earlier Android 14 measurements remain historical and must not be mixed with this snapshot.
+
+| Field | Current observation |
+|---|---|
+| Android release | 10 |
+| SDK/API level | 29 |
+| Android model | Redmi Note 6 Pro |
+| Device codename | `tulip` |
+| CPU ABI | `arm64-v8a` |
+| Present CPU cores | `0-7` (8 cores) |
+| `MemTotal` | 3,825,684 kB (about 3.65 GiB) |
+| `MemFree` | 520,740 kB (about 508.5 MiB) |
+| `MemAvailable` | 2,222,660 kB (about 2.12 GiB) |
+| `SwapTotal` | 2,097,148 kB (about 2.00 GiB) |
+| `SwapFree` | 2,097,148 kB (about 2.00 GiB) |
+| `/data` filesystem | `/dev/block/mmcblk0p64` |
+| `/data` capacity | 50G as displayed by Android `df -h` |
+| `/data` used | 832M |
+| `/data` available | 49G |
+| `/data` use | 2% |
+| ADB | Connected and authorized in the user's CMD capture |
+
+### Interpretation
+
+- Android 10 / API 29 is confirmed by `ro.build.version.sdk=29` and the user-reported Havoc OS installation.
+- The fresh `MemAvailable` reading is about 2.12 GiB. This includes reclaimable cache and is a better short-term headroom estimate than `MemFree` alone; it is not a guarantee that an AI model of that size will fit.
+- The full 2 GiB swap area was free in this snapshot. Swap is storage-backed compressed/virtual memory and must not be treated as equivalent to physical RAM.
+- The 50G `/data` figure is the mounted filesystem size reported by `df`, not the advertised 64 GB device capacity.
+- These are one-time idle/unknown-workload readings. No controlled idle baseline, sustained model benchmark, thermal test, battery test, or inference test has yet been run on Havoc OS.
+
+### Next validation gate
+
+Use this Havoc OS Android 10 installation as the first app compatibility target. Collect repeatable baseline samples before model benchmarking, then build/install the Novamp app shell and test the runtime separately. Do not assume the previous Android 14 kernel, ZRAM, encryption, thermal, or partition observations automatically apply to Havoc OS; recapture those properties on the current ROM if they become relevant. No ROM build or Novamp model inference has been completed by this ADB capture.
