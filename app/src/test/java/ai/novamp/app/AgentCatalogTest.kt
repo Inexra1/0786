@@ -8,7 +8,7 @@ class AgentCatalogTest {
     @Test
     fun exposesSimpleHumanReadableAgentNames() {
         assertEquals(
-            listOf("Novamp AI", "Reasoning AI", "Vision AI", "Library AI", "Language AI", "Voice AI"),
+            listOf("Master AI", "Reasoning AI", "Vision AI", "Library AI", "Language AI", "Voice AI"),
             AgentCatalog.all.map { it.displayName }
         )
         assertTrue(AgentCatalog.all.none { it.displayName.matches(Regex("[A-F]")) })
