@@ -46,6 +46,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class Message(val content: String, val isUser: Boolean, val isStreaming: Boolean = false)
 
@@ -228,6 +229,8 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
     var showModelMenu by remember { mutableStateOf(false) }
     var pdfText by remember { mutableStateOf<String?>(null) }
     var pdfName by remember { mutableStateOf("") }
+    var pendingAttachmentUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingAttachmentName by remember { mutableStateOf("") }
     val MAX_FILE_SIZE = 10 * 1024 * 1024L // 10MB limit
     val isBudget = deviceRam <= 5
     val docCharBudget = if (isBudget) 5000 else 10000
@@ -239,6 +242,8 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                 cursor?.use { if (it.moveToFirst()) { val idx = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (idx >= 0) name = it.getString(idx) } }
             } catch (_: Exception) {}
             pdfName = name.substringAfterLast("/").substringAfterLast(":")
+            pendingAttachmentUri = uri
+            pendingAttachmentName = pdfName
             val mimeType = chatContext.contentResolver.getType(uri) ?: ""
             if (mimeType.startsWith("image/")) {
                 messages = messages + Message("🖼️ $pdfName attached. Vision AI is scanning it locally...", isUser = false)
@@ -289,7 +294,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
             ModalDrawerSheet(modifier = Modifier.width(300.dp), drawerContainerColor = Color(0xFF1A1A2E)) {
                 Spacer(Modifier.height(16.dp).statusBarsPadding())
                 Button(
-                    onClick = { if (!isGenerating) { messages = emptyList(); pdfText = null; pdfName = ""; currentConvoId = java.util.UUID.randomUUID().toString(); scope.launch { drawerState.close() } } },
+                    onClick = { if (!isGenerating) { messages = emptyList(); pdfText = null; pdfName = ""; pendingAttachmentUri = null; pendingAttachmentName = ""; currentConvoId = java.util.UUID.randomUUID().toString(); scope.launch { drawerState.close() } } },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6C63FF))
@@ -537,6 +542,31 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                 messages = messages + Message(userMsg, isUser = true)
                                 isGenerating = true
                                 scope.launch {
+                                    if (AgentRouter.route(userMsg) == NovampAgent.LIBRARY) {
+                                        val attachment = pendingAttachmentUri
+                                        if (attachment == null) {
+                                            messages = messages + Message("[Library AI] Attach a file in this chat, then ask me to save it to your library.", isUser = false)
+                                        } else {
+                                            messages = messages + Message("[Library AI] Saving $pendingAttachmentName to your private library...", isUser = false, isStreaming = true)
+                                            val saved = withContext(Dispatchers.IO) {
+                                                LocalLibrary.saveFromUri(chatContext, attachment, pendingAttachmentName)
+                                            }
+                                            messages = messages.dropLast(1) + Message(
+                                                saved.fold(
+                                                    onSuccess = { "[Library AI] Saved $it to your private on-device library." },
+                                                    onFailure = { "[Library AI] Could not save the file: ${it.message ?: "unknown error"}" }
+                                                ),
+                                                isUser = false
+                                            )
+                                            if (saved.isSuccess) {
+                                                pendingAttachmentUri = null
+                                                pendingAttachmentName = ""
+                                                pdfText = null
+                                                pdfName = ""
+                                            }
+                                        }
+                                        isGenerating = false
+                                    } else {
                                     listState.animateScrollToItem(maxOf(0, messages.size - 1))
                                     messages = messages + Message("Loading AI...", isUser = false, isStreaming = true)
                                     val modelPath = llmEngine.getModelPath(modelTier)
@@ -575,6 +605,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                     } else {
                                         messages = messages.dropLast(1) + Message("Model not found. Re-download needed.", isUser = false)
                                         isGenerating = false
+                                    }
                                     }
                                 }
                             }
