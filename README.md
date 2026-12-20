@@ -17,12 +17,12 @@ A local-first, six-agent AI system for the Xiaomi Redmi Note 6 Pro. The first de
 
 | Agent | Name | Responsibility |
 |---|---|---|
-| A | Novamp Core | Main chatbox, command understanding, delegation and final response |
-| B | Novamp Logic | Deeper reasoning and multi-step problem solving |
-| C | Novamp Vision | Local OCR and text extraction from images/scans |
-| D | Novamp Scholar | Search locally imported documents and retrieve passages |
-| E | Novamp Lingua | Translation and language assistance using a shared local model |
-| F | Novamp Voice | Offline speech recognition |
+| Novamp AI | Main assistant, understands requests, delegates work and gives the final response |
+| Reasoning AI | Deeper reasoning and multi-step problem solving |
+| Vision AI | Local OCR and text extraction from images/scans |
+| Library AI | Search locally imported documents and retrieve passages |
+| Language AI | Translation and language assistance using a shared local model |
+| Voice AI | Offline speech recognition |
 
 The six agents are logical specialists, not six simultaneously resident LLMs. C, D and F primarily use dedicated local tools; E can reuse the language model; B's separate model remains optional pending device benchmarks. See [Agent execution contract](docs/AGENT-EXECUTION-CONTRACT.md).
 
