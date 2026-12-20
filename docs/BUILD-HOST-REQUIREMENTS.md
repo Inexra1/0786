@@ -170,3 +170,18 @@ The initial Novamp bootstrap product now inherits the upstream `lineage_twolip.m
 - Android 11 `lineage_twolip.mk`: same blob SHA `2fe84af65372a53059f60fe170a7e7bcd2a89392`.
 
 The product target is identical across the two audited device-tree revisions. This does not imply the full Android source trees or vendor trees are interchangeable.
+
+
+## 10. Read-only host preflight
+
+Before spending time on a source checkout, run the repository's host report on the prospective Linux build machine:
+
+```sh
+bash tools/check-build-host.sh "$HOME/android/novamp-android10"
+```
+
+The script checks the Linux/x86_64 platform, reports RAM and swap, measures free space at the chosen target path, identifies the distribution, and reports whether common host tools are on `PATH`. It treats 16 GiB RAM and 200 GiB free space as planning baselines, not hard technical limits. Missing tools and below-baseline resources are warnings; a non-Linux or non-x86_64 host is a basic platform failure.
+
+This is deliberately read-only: it does not install packages, change system settings, initialize Repo, sync source, access a phone, extract firmware, or compile anything. A passing report is not proof that the exact LineageOS 17.1 toolchain is ready. In particular, verify the source tree's bundled JDK and Clang after the source sync and build-environment initialization.
+
+The user's current Windows laptop is not the intended build host. Do not run this Linux preflight in Windows CMD and interpret its failure as a project failure; run it only on a prospective Linux host.
