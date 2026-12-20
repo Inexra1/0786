@@ -286,7 +286,7 @@ class MainActivity : Activity() {
                 text = buildString {
                     if (message.role == "assistant" && message.agentName != null) {
                         append(message.agentName)
-                        append(" has answered\\n\\n")
+                        append(" has answered\n\n")
                     }
                     append(message.text)
                     if (message.attachmentNames.isNotEmpty()) {
