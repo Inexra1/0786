@@ -58,9 +58,9 @@ jobs:
         if: success()
         working-directory: .
         run: |
-          echo "Searching workspace for generated APKs..."
+          echo "Searching Gradle build outputs for generated APKs..."
           find "$GITHUB_WORKSPACE" -type f -name '*.apk' -print
-          APK="$(find "$GITHUB_WORKSPACE" -type f -path '*/outputs/apk/*' -name '*.apk' -print -quit)"
+          APK="$(find "$GITHUB_WORKSPACE/android/app/build" -type f -name '*.apk' -print -quit)"
           if [ -z "$APK" ]; then
             echo "::error::Gradle completed but no APK was found in the workspace."
             exit 1
