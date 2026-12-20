@@ -44,12 +44,19 @@ class MainActivity : Activity() {
         page.addView(sectionTitle("System status"), matchWrap())
         page.addView(statusCard(), matchWrap())
 
+        val agentsTitle = sectionTitle("Six-agent team")
+        agentsTitle.setPadding(0, dp(24), 0, dp(8))
+        page.addView(agentsTitle, matchWrap())
+        AgentCatalog.all.forEach { agent ->
+            page.addView(infoText("• ${agent.displayName} — ${agent.responsibility}"))
+        }
+
         val nextTitle = sectionTitle("What is being built")
         nextTitle.setPadding(0, dp(28), 0, dp(8))
         page.addView(nextTitle, matchWrap())
         page.addView(infoText("• Local inference runtime and model management"))
         page.addView(infoText("• Private document library with page citations"))
-        page.addView(infoText("• Authenticated local-network API, off by default"))
+        page.addView(infoText("• On-demand specialist routing and single-model handoff"))
         page.addView(infoText("• Low-memory scheduling and device-aware controls"))
 
         val privacy = TextView(this).apply {
@@ -88,7 +95,7 @@ class MainActivity : Activity() {
         }, matchWrap())
 
         addView(TextView(context).apply {
-            text = "Android app shell is available. The AI runtime is not connected yet."
+            text = "Six-agent catalog and initial task router are present. Model inference and specialist engines are not connected yet."
             textSize = 14f
             setTextColor(0xFF53627A.toInt())
             setPadding(0, dp(8), 0, dp(14))
@@ -96,8 +103,10 @@ class MainActivity : Activity() {
 
         addView(statusLine("App interface", "Available"))
         addView(statusLine("Local model", "Not connected"))
-        addView(statusLine("Document indexing", "Not connected"))
-        addView(statusLine("LAN service", "Stopped / not implemented"))
+        addView(statusLine("Agent catalog", "Available"))
+        addView(statusLine("Task router", "Bootstrap rules only"))
+        addView(statusLine("Model inference", "Not connected"))
+        addView(statusLine("OCR / documents / voice", "Not connected"))
     }
 
     private fun statusLine(label: String, value: String) = TextView(this).apply {
