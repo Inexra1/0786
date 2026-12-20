@@ -528,7 +528,8 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                     if (modelPath != null) {
                                         val engine = currentEngine ?: InferenceEngineV2(chatContext, deviceRam)
                                         currentEngine = engine
-                                        var fullText = ""
+                                        val routedAgent = AgentRouter.route(userMsg, hasDocumentContext = pdfText != null)
+                                        var fullText = "[${routedAgent.displayName}]\\n"
                                         engine.loadModel(modelPath,
                                             onLoaded = {
                                                 scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("Thinking...", isUser = false, isStreaming = true) }
@@ -538,7 +539,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                                 val promptWithContext = if (pdfText != null) {
                                                     "Context from document '$pdfName':\n${pdfText!!}\n\n---\nUser question: $userMsg"
                                                 } else { userMsg }
-                                                engine.generate(promptWithContext, history = history, tier = modelTier, installedApps = installedApps,
+                                                engine.generate(promptWithContext, history = history, tier = modelTier, installedApps = installedApps, agent = routedAgent,
                                                     onToken = { token -> fullText += token; scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message(fullText, isUser = false, isStreaming = true); listState.animateScrollToItem(maxOf(0, messages.size - 1)) } },
                                                     onDone = {
                                                         scope.launch(Dispatchers.Main) {
