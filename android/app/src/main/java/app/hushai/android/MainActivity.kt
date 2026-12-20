@@ -227,6 +227,8 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
     val focusManager = LocalFocusManager.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var showModelMenu by remember { mutableStateOf(false) }
+    var showHostDialog by remember { mutableStateOf(false) }
+    var hostStarted by remember { mutableStateOf(false) }
     var pdfText by remember { mutableStateOf<String?>(null) }
     var pdfName by remember { mutableStateOf("") }
     var pendingAttachmentUri by remember { mutableStateOf<Uri?>(null) }
