@@ -28,7 +28,9 @@ object DocumentIntentParser {
 
     fun parse(text: String): DocumentCommand {
         val normalized = text.lowercase().replace(Regex("\\s+"), " ").trim()
-        val shouldSave = savePhrases.any { normalized.contains(it) }
+        val negated = Regex("""\b(?:don't|dont|do not|not)\s+(?:want to\s+)?(?:save|keep|store|add)\b""")
+            .containsMatchIn(normalized)
+        val shouldSave = !negated && savePhrases.any { normalized.contains(it) }
         val name = Regex("""(?:name it|call it|rename it to)\s+["']?([^"'.\n,]+)""",
             RegexOption.IGNORE_CASE).find(text)?.groupValues?.getOrNull(1)?.trim()
             ?.takeIf { it.isNotBlank() }
