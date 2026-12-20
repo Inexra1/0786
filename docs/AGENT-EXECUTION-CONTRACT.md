@@ -2,18 +2,18 @@
 
 ## Product model
 
-Novamp exposes one conversation surface: **Novamp Core**. The user does not need to select specialist agents manually. Core understands the request, delegates work when useful, receives the specialist result, and presents the response.
+Novamp exposes one conversation surface: **Novamp AI**. The user does not need to select specialist agents manually. Core understands the request, delegates work when useful, receives the specialist result, and presents the response.
 
 The six logical agents are:
 
 | Agent | Name | Responsibility | Execution engine |
 |---|---|---|---|
-| A | Novamp Core | Main chatbox, task understanding, delegation and final response | Compact local language model |
-| B | Novamp Logic | Deeper reasoning and multi-step problem solving | Optional larger compact local language model |
-| C | Novamp Vision | OCR and text extraction from images/scans | Offline OCR engine |
-| D | Novamp Scholar | Search locally imported documents and retrieve passages | Local text extraction + SQLite FTS |
-| E | Novamp Lingua | Translation and language assistance | Shared local language model with a specialist prompt |
-| F | Novamp Voice | Offline speech recognition | Vosk or another validated offline recognizer |
+| Novamp AI | Novamp AI | Main chatbox, task understanding, delegation and final response | Compact local language model |
+| Reasoning AI | Reasoning AI | Deeper reasoning and multi-step problem solving | Optional larger compact local language model |
+| Vision AI | Vision AI | OCR and text extraction from images/scans | Offline OCR engine |
+| Library AI | Library AI | Search locally imported documents and retrieve passages | Local text extraction + SQLite FTS |
+| Language AI | Language AI | Translation and language assistance | Shared local language model with a specialist prompt |
+| Voice AI | Voice AI | Offline speech recognition | Vosk or another validated offline recognizer |
 
 These are six logical agents, not a requirement for six independent LLMs. C, D and F are specialist tools. E can reuse a language model already used by A. B's separate larger model is optional and must pass device benchmarks.
 
@@ -77,3 +77,12 @@ Image example:
 6. Offline mode works after all required assets have been imported.
 7. Repeated load/unload cycles return memory close to the pre-load baseline.
 8. On-device tests record peak PSS, available RAM, latency, thermal behaviour and crash rate.
+
+
+## User-visible response attribution
+
+The user interacts with Novamp AI as the master assistant. When Novamp AI delegates a task to a specialist and that specialist returns a result, the chat transcript must visibly identify the responding specialist with a line in this form:
+
+`Vision AI has answered`
+
+Use the exact display name from AgentCatalog followed by `has answered`. Novamp AI's own final response is labelled `Novamp AI has answered`. The attribution is part of the persisted chat message, so it remains visible when a saved conversation is reopened. Do not display internal enum identifiers or letter labels in the conversation UI.
