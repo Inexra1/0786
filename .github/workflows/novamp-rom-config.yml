@@ -6,6 +6,10 @@ on:
       - "manifests/novamp-twolip-android10.xml"
       - "vendor/novamp/**"
       - "tools/test-rom-config.py"
+      - "tools/record-donor-firmware.py"
+      - "tools/test-donor-firmware.py"
+      - "docs/VENDOR-BLOB-PROVENANCE.md"
+      - "docs/INIT-SERVICE-AUDIT.md"
       - ".github/workflows/novamp-rom-config.yml"
   pull_request:
     paths:
@@ -28,3 +32,5 @@ jobs:
         run: bash -n tools/prepare-android10-source.sh
       - name: Validate Novamp Android 10 product scaffolding
         run: python3 tools/test-rom-config.py
+      - name: Test local donor archive recorder
+        run: python3 tools/test-donor-firmware.py
