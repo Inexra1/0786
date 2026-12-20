@@ -1,49 +1,50 @@
-# Novamp AI Appliance
+# Novamp
 
-A dedicated, local-first AI appliance project targeting the Xiaomi Redmi Note 6 Pro (tulip).
+Novamp is a private, offline-first Android AI assistant being developed for personal use on a Redmi Note 6 Pro (tulip).
 
-## Project goals
+## Current app foundation
 
-- Run compact local AI models on-device where practical.
-- Expose a private local-network service for one primary client and, occasionally, one secondary client.
-- Route requests through a lightweight master orchestrator to specialist models and tools.
-- Keep a persistent local PDF/textbook library with searchable, page-cited retrieval.
-- Make cloud AI an optional, explicit fallback rather than the default.
-- Prioritize reliability, memory safety, privacy, and measured performance over model size.
+The Android application under `android/` is based on the upstream [Hush AI Android project](https://github.com/hushai-app/hushai-android), licensed under Apache License 2.0. Its upstream license and attribution are retained in `android/LICENSE`.
 
-## Target hardware
+The inherited foundation provides:
+- Native Android chat UI built with Kotlin and Jetpack Compose.
+- Local GGUF model management and llama.cpp JNI inference.
+- Local conversation storage.
+- PDF/document text extraction and OCR support.
+- Android 10 minimum target and ARM64 build.
 
-- Device: Xiaomi Redmi Note 6 Pro (tulip)
-- SoC: Qualcomm Snapdragon 636 (ARM64)
-- RAM: 4 GB
-- Internal storage: 64 GB advertised capacity
-- Removable storage: 16 GB microSD currently available
+Novamp-specific changes so far:
+- Application ID changed to `app.novamp.android`.
+- App display name changed to Novamp.
+- Native compilation target lowered to baseline ARMv8-A instead of ARMv8.2 dot-product/FP16 instructions, avoiding unsupported CPU instruction assumptions on Snapdragon 636.
+- Google Play in-app review integration removed.
+- Android CI workflow added to build and publish a debug APK artifact.
 
-## Platform direction
+## Target device
 
-Android 9 Go (API 28) is the current target to investigate because the planned Android inference runtime has an API 28 build path. This is a development direction, not a claim that a compatible ROM already boots on this device. Device-specific boot, kernel, vendor, partition, camera, Wi-Fi, and peripheral compatibility must be validated before implementation is considered complete. Android 10 Go is the fallback if a required dependency cannot work on API 28.
+- Xiaomi Redmi Note 6 Pro (tulip)
+- Qualcomm Snapdragon 636
+- 4 GB RAM / 64 GB storage
+- Android 10 (API 29)
 
-## Current status
+## Build
 
-**Planning and repository foundation.** No ROM image, kernel, inference runtime, or model has yet been validated on the target device in this repository.
+The Android project is in `android/`. GitHub Actions workflow `Novamp Android APK` builds:
 
-See:
-- [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Device validation plan](docs/DEVICE-VALIDATION.md)
-- [Model and runtime evaluation](docs/MODEL-STACK.md)
+`android/app/build/outputs/apk/debug/app-debug.apk`
 
-## Working principles
+The workflow uploads the APK as the `novamp-debug-apk` artifact. The first native build downloads the pinned llama.cpp source, so it needs network access during CI. After model download, inference is designed to run locally.
 
-1. Measure on the actual phone; do not infer runtime RAM from model file size.
-2. Keep heavyweight models on-demand and unload them when idle.
-3. Share model runtimes between clients; queue work rather than duplicating model processes.
-4. Keep uploaded books and their indexes persistent across restarts and model changes.
-5. Cite source book, chapter, and page when answering from stored documents.
-6. Never send documents to a cloud provider without clear, per-use user approval.
-7. Keep API keys out of source control, ROM images, and browser code.
-8. Use separate branches and clearly assigned ownership when multiple contributors work in parallel.
+## Planned Novamp work
 
-## Scope note
+1. Verify and stabilise the inherited app build on Android 10 / ARM64.
+2. Redesign the interface and implement Master AI orchestration.
+3. Add five useful specialist capabilities: Reasoning AI, Vision AI, Library AI, Language AI and Voice AI.
 
-This repository is independent of the earlier Android 13 novamp-os project. Reuse from that project is allowed only after compatibility review.
+The six agents are logical specialist roles, not six simultaneously loaded large language models. The initial design will keep one generative model loaded at a time and use lightweight local tools for OCR, document search and speech.
+
+## Status
+
+The source foundation and APK workflow have been imported on branch `novamp/hushai-foundation`. The APK is **not yet verified**; check the latest GitHub Actions run before treating it as installable.
+
+This repository does not currently contain a custom ROM or bootable Android OS image. The current milestone is the Novamp Android application.
