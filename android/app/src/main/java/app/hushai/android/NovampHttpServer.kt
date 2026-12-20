@@ -10,6 +10,8 @@ class NovampHttpServer(
 ) : NanoHTTPD("0.0.0.0", 8765) {
 
     override fun serve(session: IHTTPSession): Response {
+        val authorization = session.headers["authorization"].orEmpty()
+        if (authorization != "Bearer $accessToken") return json(Response.Status.UNAUTHORIZED, "A valid Novamp host token is required")
         if (session.method == Method.GET && session.uri == "/health") {
             return newFixedLengthResponse(Response.Status.OK, "application/json", JSONObject()
                 .put("service", "novamp-local-ai")
@@ -19,11 +21,6 @@ class NovampHttpServer(
         if (session.method != Method.POST || session.uri != "/v1/chat/completions") {
             return json(Response.Status.NOT_FOUND, "Endpoint not found")
         }
-        val authorization = session.headers["authorization"].orEmpty()
-        if (authorization != "Bearer $accessToken") {
-            return json(Response.Status.UNAUTHORIZED, "A valid Novamp host token is required")
-        }
-
         return try {
             val files = HashMap<String, String>()
             session.parseBody(files)
