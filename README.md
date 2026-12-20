@@ -51,6 +51,7 @@ No complete Android source checkout or revision-locked manifest exists yet. Nova
 - [Product package policy](docs/PRODUCT-PACKAGE-PLAN.md)
 - [Build host requirements](docs/BUILD-HOST-REQUIREMENTS.md)
 - [First Android 10 build workflow](docs/FIRST-BUILD-WORKFLOW.md)
+- [Android 10 vs Android 11 base decision](docs/ANDROID10-VS-ANDROID11-BASE-DECISION.md)
 - [Pinned twolip device-tree audit](docs/DEVICE-TREE-AUDIT.md)
 - [Baseline hardware-package dependency matrix](docs/BASELINE-PACKAGE-DEPENDENCY-MATRIX.md)
 - [Android 10 init and device-service audit](docs/INIT-SERVICE-AUDIT.md)
