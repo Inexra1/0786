@@ -159,6 +159,7 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
         history: List<Pair<String, String>> = emptyList(),
         tier: String = "smart",
         installedApps: String = "",
+        agent: NovampAgent = NovampAgent.MASTER,
         onToken: (String) -> Unit,
         onDone: () -> Unit,
         onError: (String) -> Unit
@@ -169,7 +170,7 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
         }
 
         // Build the formatted prompt with chat template
-        val formatted = buildChatPrompt(prompt, history, tier, installedApps)
+        val formatted = buildChatPrompt(prompt, history, tier, installedApps, agent)
 
         var tokenCount = 0
         val startTime = System.currentTimeMillis()
@@ -233,7 +234,8 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
         userMessage: String,
         history: List<Pair<String, String>>,
         tier: String,
-        installedApps: String = ""
+        installedApps: String = "",
+        agent: NovampAgent = NovampAgent.MASTER
     ): String {
         val lengthGuide = when (tier) {
             "swift" -> "Be brief. 2-3 sentences max."
@@ -243,7 +245,7 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
 
         val systemPrompt = if (isBudget) {
             buildString {
-                append("You are Hush AI, a private offline assistant. ")
+                append("You are Novamp. " + agent.instruction + " ")
                 append("Be honest. Never invent phone numbers or URLs. Respond in the user's language. ")
                 append("/no_think\n")
                 append(lengthGuide)
@@ -256,7 +258,7 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
             ).format(java.util.Date())
 
             buildString {
-                append("You are Hush AI, a private assistant running on-device. ")
+                append("You are Novamp, a private assistant running on-device. " + agent.instruction + " ")
                 append("No data leaves this phone. Today is $now. ")
                 append("Respond in the user's language.\n")
                 append("Be helpful and share what you know. Never invent specific phone numbers, URLs, or addresses. If asked about current hours, prices, or whether a place is still open, note that your info may be outdated. ")
