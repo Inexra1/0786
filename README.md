@@ -38,7 +38,7 @@ Maximum-lightness will be achieved through measured package/service reduction an
 
 **Architecture and source research only; no ROM build or boot yet.** The repository contains Rust foundations for a future optional AI layer, document import/search contracts and schema tests, a Kotlin Android app shell, and a pinned llama.cpp build scaffold. These are not a bootable ROM and do not prove on-device inference.
 
-No complete Android source checkout or revision-locked manifest exists yet. Novamp bootstrap product makefiles, source-level package and init-service audits, and static configuration checks now exist, but have not been evaluated by the Android build system. Proprietary vendor extraction, boot/system image generation and physical-device ROM testing remain pending. No phone partitions, recovery or boot configuration have been changed by this project.
+No complete Android source checkout or revision-locked manifest exists yet. Novamp bootstrap product makefiles, source-level package and init-service audits, a local donor archive hash recorder with a CI test, and static configuration checks now exist, but have not been evaluated by the Android build system. Proprietary vendor extraction, boot/system image generation and physical-device ROM testing remain pending. No phone partitions, recovery or boot configuration have been changed by this project.
 
 ## Key documents
 
@@ -54,7 +54,7 @@ No complete Android source checkout or revision-locked manifest exists yet. Nova
 - [Pinned twolip device-tree audit](docs/DEVICE-TREE-AUDIT.md)
 - [Baseline hardware-package dependency matrix](docs/BASELINE-PACKAGE-DEPENDENCY-MATRIX.md)
 - [Android 10 init and device-service audit](docs/INIT-SERVICE-AUDIT.md)
-- [Vendor blob provenance and extraction audit](docs/VENDOR-BLOB-PROVENANCE.md)
+- [Vendor blob provenance and extraction audit](docs/VENDOR-BLOB-PROVENANCE.md)\n- Local donor archive hash recorder: `tools/record-donor-firmware.py` (inventory only; does not authenticate or extract blobs)
 - [Device capability profile](docs/DEVICE-CAPABILITY-PROFILE.md)
 - [Security and data-protection requirements](docs/SECURITY-AND-DATA-PROTECTION.md)
 - [Android runtime integration plan](docs/ANDROID-RUNTIME-INTEGRATION.md)
