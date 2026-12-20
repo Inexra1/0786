@@ -6,14 +6,14 @@ Novamp exposes one conversation surface: **Novamp AI**. The user does not need t
 
 The six logical agents are:
 
-| Agent | Name | Responsibility | Execution engine |
-|---|---|---|---|
-| Novamp AI | Novamp AI | Main chatbox, task understanding, delegation and final response | Compact local language model |
-| Reasoning AI | Reasoning AI | Deeper reasoning and multi-step problem solving | Optional larger compact local language model |
-| Vision AI | Vision AI | OCR and text extraction from images/scans | Offline OCR engine |
-| Library AI | Library AI | Search locally imported documents and retrieve passages | Local text extraction + SQLite FTS |
-| Language AI | Language AI | Translation and language assistance | Shared local language model with a specialist prompt |
-| Voice AI | Voice AI | Offline speech recognition | Vosk or another validated offline recognizer |
+| Agent name | Responsibility | Execution engine |
+|---|---|---|
+| Novamp AI | Main chatbox, task understanding, delegation and final response | Compact local language model |
+| Reasoning AI | Deeper reasoning and multi-step problem solving | Optional larger compact local language model |
+| Vision AI | OCR and text extraction from images/scans | Offline OCR engine |
+| Library AI | Search locally imported documents and retrieve passages | Local text extraction + SQLite FTS |
+| Language AI | Translation and language assistance | Shared local language model with a specialist prompt |
+| Voice AI | Offline speech recognition | Vosk or another validated offline recognizer |
 
 These are six logical agents, not a requirement for six independent LLMs. C, D and F are specialist tools. E can reuse a language model already used by A. B's separate larger model is optional and must pass device benchmarks.
 
