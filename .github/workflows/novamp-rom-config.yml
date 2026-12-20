@@ -8,6 +8,8 @@ on:
       - "tools/test-rom-config.py"
       - "tools/record-donor-firmware.py"
       - "tools/test-donor-firmware.py"
+      - "tools/prepare-android10-source.sh"
+      - "tools/check-build-host.sh"
       - "docs/VENDOR-BLOB-PROVENANCE.md"
       - "docs/INIT-SERVICE-AUDIT.md"
       - ".github/workflows/novamp-rom-config.yml"
@@ -16,6 +18,10 @@ on:
       - "manifests/novamp-twolip-android10.xml"
       - "vendor/novamp/**"
       - "tools/test-rom-config.py"
+      - "tools/record-donor-firmware.py"
+      - "tools/test-donor-firmware.py"
+      - "tools/prepare-android10-source.sh"
+      - "tools/check-build-host.sh"
       - ".github/workflows/novamp-rom-config.yml"
   workflow_dispatch:
 
@@ -28,8 +34,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-      - name: Check source preparation helper syntax
-        run: bash -n tools/prepare-android10-source.sh
+      - name: Check source helper syntax
+        run: |
+          bash -n tools/prepare-android10-source.sh
+          bash -n tools/check-build-host.sh
       - name: Validate Novamp Android 10 product scaffolding
         run: python3 tools/test-rom-config.py
       - name: Test local donor archive recorder
