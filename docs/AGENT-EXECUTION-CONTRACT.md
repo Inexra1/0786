@@ -2,13 +2,13 @@
 
 ## Product model
 
-Novamp exposes one conversation surface: **Novamp AI**. The user does not need to select specialist agents manually. Core understands the request, delegates work when useful, receives the specialist result, and presents the response.
+Novamp exposes one conversation surface: **Master AI**. The user does not need to select specialist agents manually. Core understands the request, delegates work when useful, receives the specialist result, and presents the response.
 
 The six logical agents are:
 
 | Agent name | Responsibility | Execution engine |
 |---|---|---|
-| Novamp AI | Main chatbox, task understanding, delegation and final response | Compact local language model |
+| Master AI | Main chatbox, task understanding, delegation and final response | Compact local language model |
 | Reasoning AI | Deeper reasoning and multi-step problem solving | Optional larger compact local language model |
 | Vision AI | OCR and text extraction from images/scans | Offline OCR engine |
 | Library AI | Search locally imported documents and retrieve passages | Local text extraction + SQLite FTS |
@@ -81,8 +81,8 @@ Image example:
 
 ## User-visible response attribution
 
-The user interacts with Novamp AI as the master assistant. When Novamp AI delegates a task to a specialist and that specialist returns a result, the chat transcript must visibly identify the responding specialist with a line in this form:
+The user interacts with Master AI as the master assistant. When Master AI delegates a task to a specialist and that specialist returns a result, the chat transcript must visibly identify the responding specialist with a line in this form:
 
 `Vision AI has answered`
 
-Use the exact display name from AgentCatalog followed by `has answered`. Novamp AI's own final response is labelled `Novamp AI has answered`. The attribution is part of the persisted chat message, so it remains visible when a saved conversation is reopened. Do not display internal enum identifiers or letter labels in the conversation UI.
+Use the exact display name from AgentCatalog followed by `has answered`. Master AI's own final response is labelled `Master AI has answered`. The attribution is part of the persisted chat message, so it remains visible when a saved conversation is reopened. Do not display internal enum identifiers or letter labels in the conversation UI.
