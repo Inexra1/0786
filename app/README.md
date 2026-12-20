@@ -1,26 +1,31 @@
-# Novamp AI Companion App
+# Novamp Host
 
-The first Novamp delivery is an installable Android application, not a ROM. It is designed for the Redmi Note 6 Pro and Android 9–11, with Android 10 as the primary validation target.
+The first Novamp delivery is an installable Android application, targeting Android 10 / API 29 on the Redmi Note 6 Pro.
 
 - Application ID: `ai.novamp.app`
 - Minimum Android API: 28 (Android 9)
 - Primary validation API: 29 (Android 10)
-- Language: Kotlin
-- UI: Android framework widgets; no third-party runtime dependencies
-- Google Play Services: not required
-- Core network permission: not requested
+- Language: Kotlin; native Android framework UI
+- No Google Play Services dependency
+- No network permission; chat and file storage are local
 
-## Six-agent foundation
+## Implemented in the current foundation
 
-- AgentCatalog defines Core, Logic, Vision, Scholar, Lingua and Voice.
-- AgentRouter provides a deterministic initial routing fallback based on request text and attachment/voice signals.
-- Core remains the only user-facing chatbox.
-- The Kotlin router is not yet the final model-powered decision engine.
-- The native inference bridge and actual specialist engines are not yet connected.
+- Chat-first screen with a simple message composer.
+- Side drawer showing saved conversations only.
+- Conversations stored privately on the device.
+- Attachments selected directly in the chat through Android's system document picker, including multi-select.
+- Attached files are staged in app-private storage. They are not permanently added to the library just because they were attached.
+- A first-stage natural-language intent matcher recognises common save/keep/add-to-library phrases.
+- When a save intent is recognised in the same message as the attachments, files are copied into the app-private library. A requested custom name is applied; otherwise the original filename is retained for now.
 
-## Privacy
+## Known limitations / next work
 
-The app requests no network, microphone, camera, storage or privileged permissions at this stage. Later imports will use Android's system document/photo pickers and explicit microphone permission only when the user activates voice input. Model downloads, if offered, will be a separate user-initiated setup flow; inference remains offline.
+- The current intent matcher is a deterministic bootstrap. Agent A's local model must later handle varied natural language and context across turns.
+- Automatic PDF heading extraction and title-based naming are not implemented yet.
+- The chat currently persists messages locally but does not run AI inference; assistant replies are explicit status responses.
+- The document library is private app storage, not yet indexed for retrieval by Agent D.
+- No model runtime, OCR or voice engine is connected.
 
 ## Build
 
@@ -30,4 +35,4 @@ With JDK 17, Gradle 8.9 and Android SDK platform 35 installed:
 gradle :app:assembleDebug
 ```
 
-A successful APK build does not build, boot or validate a ROM and does not prove on-device model inference.
+A successful APK build does not validate on-device inference.
