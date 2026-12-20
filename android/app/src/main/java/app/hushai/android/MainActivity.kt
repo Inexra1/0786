@@ -415,7 +415,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                 } },
                                 confirmButton = { TextButton(onClick = { scope.launch {
                                     try {
-                                        withContext(Dispatchers.IO) { NovampHttpClient.checkHost(remoteHostUrl) }
+                                        withContext(Dispatchers.IO) { NovampHttpClient.checkHost(remoteHostUrl, remoteHostToken.trim()) }
                                         chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().putString("remote_host_url", remoteHostUrl.trim().trimEnd('/')).putString("remote_host_token", remoteHostToken.trim()).apply()
                                         remoteConnected = true; showConnectDialog = false
                                         Toast.makeText(chatContext, "Connected to Novamp host.", Toast.LENGTH_SHORT).show()
