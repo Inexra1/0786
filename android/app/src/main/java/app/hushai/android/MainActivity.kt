@@ -529,7 +529,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                         val engine = currentEngine ?: InferenceEngineV2(chatContext, deviceRam)
                                         currentEngine = engine
                                         val routedAgent = AgentRouter.route(userMsg, hasDocumentContext = pdfText != null)
-                                        var fullText = "[${routedAgent.displayName}]\\n"
+                                        var fullText = "[${routedAgent.displayName}]\n"
                                         engine.loadModel(modelPath,
                                             onLoaded = {
                                                 scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("Thinking...", isUser = false, isStreaming = true) }
