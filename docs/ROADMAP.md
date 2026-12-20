@@ -34,6 +34,7 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 - [x] Verify the product makefile inheritance path against the pinned Android 10 build-system import logic.
 - [x] Audit pinned device/common BoardConfig and product inheritance; record partition, GPU, package-set and vendor security metadata caveats in `docs/DEVICE-TREE-AUDIT.md`.
 - [x] Build a source-level baseline keep/review matrix for the pinned Qualcomm hardware package groups in `docs/BASELINE-PACKAGE-DEPENDENCY-MATRIX.md`.
+- [x] Audit pinned device/common init and ueventd rules; document boot-critical services, hardware permissions and no-removal guardrails in `docs/INIT-SERVICE-AUDIT.md`.
 - [ ] Run the lunch/product configuration and verify package dependency closure against a complete synced source tree.
 - [ ] Preserve the known-good kernel LMK/lmkd/cgroup/ZRAM arrangement.
 
@@ -89,4 +90,4 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 
 ## Current truth
 
-The project has an Android 10 source decision, source-level audits (including the pinned device-tree BoardConfig/product inheritance review), Novamp bootstrap product makefiles and a passing static product-configuration CI check, plus foundations for optional AI/document features and a separate Kotlin app shell. It does **not** yet have a complete Android source checkout, a successful Android lunch/configuration evaluation, validated vendor extraction, a ROM build, a boot image, a system image, or a Novamp OS device boot. No phone partition has been changed by this project.
+The project has an Android 10 source decision, source-level audits (including the pinned device-tree BoardConfig/product inheritance review, baseline package matrix and init/service audit), Novamp bootstrap product makefiles and a passing static product-configuration CI check, plus foundations for optional AI/document features and a separate Kotlin app shell. It does **not** yet have a complete Android source checkout, a successful Android lunch/configuration evaluation, validated vendor extraction, a ROM build, a boot image, a system image, or a Novamp OS device boot. No phone partition has been changed by this project.
