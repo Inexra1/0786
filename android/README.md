@@ -9,6 +9,18 @@ This directory contains the Android app adapted from Hush AI.
 - The upstream LICENSE file is retained here.
 - Existing copyright and licence notices in source files must be preserved in future changes.
 
+## AI model download
+
+Novamp's recommended model for the Redmi Note 6 Pro (4 GB RAM) is **Qwen3 0.6B Q4_K_M (GGUF)**.
+
+- Direct download: https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen_Qwen3-0.6B-Q4_K_M.gguf
+- Model file name in the app: `qwen3-0.6b-q4.gguf`
+- Approximate download size: 484 MB
+- In Novamp, choose **Host → Swift → Download**. The app downloads this model into its private model directory.
+- Only the Redmi host needs the model. A phone connecting to the Redmi over the same Wi-Fi network sends prompts to the host and does not download a copy.
+
+The download URL is also configured in `app/src/main/java/app/hushai/android/LLMEngine.kt`. The model binary is not stored in this Git repository; it is downloaded directly from the Hugging Face model repository. Review the model repository's licence and terms before redistribution.
+
 ## Build
 
 Use JDK 17, Android SDK platform 36 / extension 36.1, Android NDK 27.2.12479018, and CMake 3.22.1. From this directory:
