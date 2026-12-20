@@ -49,14 +49,17 @@ These are candidates, not device-certified components. File size is not peak RAM
 ## Repository implementation status
 
 The repository currently contains:
-- Kotlin Android application shell targeting Android 9–11.
+- A chat-first Kotlin Android app with a saved-conversation drawer.
+- Local conversation persistence.
+- In-chat multi-file selection through Android's system picker.
+- App-private staging for attachments and a separate permanent local document library.
+- A conservative first-stage natural-language save-intent matcher.
 - Six-agent catalog and deterministic bootstrap task router.
 - Rust controller, scheduler, orchestrator and runtime lifecycle/memory contracts.
-- Local document import/search foundations.
 - llama.cpp Android build scaffold and integration notes.
 - Android ROM/device research retained for a possible later custom-ROM phase.
 
-The Kotlin router is an initial fallback, not the final language-model intelligence of Novamp Core. The app does not yet perform end-to-end model inference, OCR, speech recognition or specialist handoff. No ROM has been built or installed by this repository.
+The save-intent matcher is only a bootstrap and currently handles explicit save phrases in the same message as the attachment; it is not yet model-powered or context-aware across turns. Automatic PDF heading extraction, document indexing, model inference, OCR, speech recognition and specialist handoff are not yet connected. No ROM has been built or installed by this repository.
 
 ## Development constraints
 
