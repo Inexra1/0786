@@ -15,7 +15,7 @@ data class AgentSpec(
 
 object AgentCatalog {
     val all: List<AgentSpec> = listOf(
-        AgentSpec(AgentId.CORE, "Novamp AI", "Main assistant: understands requests, delegates work and presents the final response", AgentEngine.LANGUAGE_MODEL, true),
+        AgentSpec(AgentId.CORE, "Master AI", "Main assistant: understands requests, delegates work and presents the final response", AgentEngine.LANGUAGE_MODEL, true),
         AgentSpec(AgentId.LOGIC, "Reasoning AI", "Deeper reasoning, mathematics and multi-step problem solving", AgentEngine.LANGUAGE_MODEL, true),
         AgentSpec(AgentId.VISION, "Vision AI", "Reads images and scanned pages and extracts text using on-device OCR", AgentEngine.OCR_ENGINE, false),
         AgentSpec(AgentId.SCHOLAR, "Library AI", "Searches locally saved documents and returns relevant passages", AgentEngine.LOCAL_DOCUMENT_INDEX, false),
