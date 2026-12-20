@@ -42,7 +42,26 @@ The currently reported phone installation is an unofficial Android 14 ROM. The A
 
 The Android 10 tree requests a mixed, explicitly commented donor set. First establish the correct local donor firmware source and extraction procedure. Keep the current working phone installation unchanged. No ROM installation, wipe, repartition, recovery change or vendor replacement is part of this phase.
 
-## 5. Required checks after extraction
+## 5. Local donor archive identity record
+
+The repository includes `tools/record-donor-firmware.py`. It records SHA-256 digests and file sizes for three locally supplied archives, using the release labels declared in the pinned source-list comments:
+
+- `--device`: tulip `V10.3.6.0.PEKMIXM`
+- `--common`: jasmine `V11.0.17.0.QDIMIXM`
+- `--camera-watermark`: jasmine `V11.0.8.0.QDIMIXM`
+
+Example (run from the Novamp checkout on a Linux host with Python 3):
+
+```sh
+python3 tools/record-donor-firmware.py \
+  --device /path/to/tulip-firmware.zip --device-release V10.3.6.0.PEKMIXM \
+  --common /path/to/jasmine-common-firmware.zip --common-release V11.0.17.0.QDIMIXM \
+  --camera-watermark /path/to/jasmine-watermark-firmware.zip --camera-watermark-release V11.0.8.0.QDIMIXM \
+  --output "$HOME/novamp-donor-record.json"
+```
+
+The output is deliberately required to be outside the Git repository. It records archive filenames, sizes, declared release labels and locally calculated SHA-256 digests. It does **not** download or authenticate archives, verify that the labels are truthful, compare against a publisher checksum, inspect archive contents, extract blobs, or establish Android 10 compatibility. Treat a generated record as an inventory only. Independently verify provenance and checksums before extraction. Do not put donor archives or the local record into Git or CI artifacts.
+## 6. Required checks after extraction
 
 - [ ] Record exact donor package names, versions and SHA-256 checksums.
 - [ ] Verify each donor package is intended for the Redmi Note 6 Pro/tulip or the exact shared donor named in the source list.
@@ -53,6 +72,6 @@ The Android 10 tree requests a mixed, explicitly commented donor set. First esta
 - [ ] Keep all proprietary blobs and firmware archives out of Git and CI artifacts.
 - [ ] Re-run the product configuration and inspect the build's missing-dependency output.
 
-## 6. Current truth
+## 7. Current truth
 
 The proprietary file lists and extraction scripts were source-audited at the pinned revisions. No donor firmware archive has been verified, no extraction has been performed, and no vendor makefiles or blobs are present as validated Novamp build inputs. The currently installed Android 14 ROM is not accepted as the Android 10 donor source.
