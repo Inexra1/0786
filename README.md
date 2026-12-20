@@ -4,14 +4,14 @@ A local-first, six-agent AI system for the Xiaomi Redmi Note 6 Pro. The first de
 
 ## Current product direction
 
-**Build and validate Novamp AI as an app first.** The initial compatibility target is Android 10 / API 29 on the Redmi Note 6 Pro, using the user's selected crDroid 6.10 Vanilla ZIP as a candidate test environment after independent archive and device checks. Android 9–11 are the allowed platform family. The ZIP has not been installed or device-tested by this project.
+**Build and validate Novamp AI as an app first.** The initial compatibility target is Android 10 / API 29 on the Redmi Note 6 Pro, using the user's currently installed Havoc OS Android 10 environment on the Redmi Note 6 Pro. The device has been confirmed at API 29 through ADB. Android 9–11 remain the allowed platform family.
 
 - No GApps or Google Play Services dependency.
 - No cloud inference, remote AI APIs, telemetry uploads, or mandatory accounts.
 - Wi-Fi may be used to obtain the app, model files and offline language packs.
 - All inference, OCR, document retrieval and speech recognition run locally.
 - The lightweight controller remains available; only one large generative model is resident at a time.
-- Keep the user's current phone installation untouched until a separate, deliberate installation decision.
+- Keep the currently bootable Havoc OS installation intact during app development; do not change recovery, partitions or ROM as part of ordinary Novamp app work.
 
 ## Six-agent design
 
