@@ -17,6 +17,7 @@ PRODUCT = ROOT / "vendor/novamp/novamp_twolip.mk"
 README = ROOT / "vendor/novamp/README.md"
 DEVICE_AUDIT = ROOT / "docs/DEVICE-TREE-AUDIT.md"
 PACKAGE_MATRIX = ROOT / "docs/BASELINE-PACKAGE-DEPENDENCY-MATRIX.md"
+INIT_AUDIT = ROOT / "docs/INIT-SERVICE-AUDIT.md"
 
 EXPECTED = {
     "device/xiaomi/twolip": (
@@ -40,7 +41,7 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    if not all(path.is_file() for path in (MANIFEST, PRODUCTS, PRODUCT, README, DEVICE_AUDIT, PACKAGE_MATRIX)):
+    if not all(path.is_file() for path in (MANIFEST, PRODUCTS, PRODUCT, README, DEVICE_AUDIT, PACKAGE_MATRIX, INIT_AUDIT)):
         fail("one or more required Novamp ROM configuration files are missing")
 
     try:
@@ -123,9 +124,15 @@ def main() -> None:
         if token.lower() not in matrix_text.lower():
             fail(f"package dependency matrix missing required guardrail {token!r}")
 
+    init_text = INIT_AUDIT.read_text(encoding="utf-8")
+    for token in ("init.target.rc", "init.qcom.usb.rc", "ueventd.qcom.rc", "No init service", "KEEP"):
+        if token.lower() not in init_text.lower():
+            fail(f"init-service audit missing required guardrail {token!r}")
+
     print(
         "PASS: Novamp Android 10 source pins, product registration, product identity, "
-        "bootstrap status, device-tree caveats, and package-reduction guardrails are consistent."
+        "bootstrap status, device-tree caveats, package-reduction guardrails, "
+        "and init-service audit are consistent."
     )
     print(
         "NOTE: static repository check only; no Android source sync, "
