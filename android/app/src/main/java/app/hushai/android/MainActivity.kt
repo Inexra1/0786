@@ -384,7 +384,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Lock, "Private", tint = Color(0xFF6C63FF), modifier = Modifier.size(20.dp).drawBehind { drawCircle(color = Color(0xFF6C63FF).copy(alpha = 0.3f), radius = 24f) })
                             Spacer(Modifier.width(6.dp))
-                            Text("Hush AI", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("Novamp", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             Spacer(Modifier.width(8.dp))
                             Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF34A853)) {
                                 Text("  Private  ", fontSize = 10.sp, color = Color.White,
@@ -398,6 +398,51 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                         }
                     },
                     actions = {
+                        TextButton(onClick = { showHostDialog = true }) {
+                            Text(if (hostStarted) "Hosting" else "Host", fontSize = 13.sp)
+                        }
+                        if (showHostDialog) {
+                            val token = remember { getOrCreateHostToken(chatContext) }
+                            val ipAddress = remember { getLocalWifiIpv4(chatContext) }
+                            AlertDialog(
+                                onDismissRequest = { showHostDialog = false },
+                                title = { Text("Novamp Wi-Fi AI Host") },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("This Redmi phone runs the AI model. A second phone on the same Wi-Fi can connect to it.")
+                                        Text("Server: http://$ipAddress:8765", fontWeight = FontWeight.SemiBold)
+                                        Text("API path: /v1/chat/completions")
+                                        Text("Access token: $token")
+                                        Text("Keep this token private. Anyone with it and access to your Wi-Fi can use the host.")
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        if (!llmEngine.isModelDownloaded(modelTier)) {
+                                            Toast.makeText(chatContext, "Download the selected AI model first.", Toast.LENGTH_LONG).show()
+                                        } else if (ipAddress == "Connect to Wi-Fi") {
+                                            Toast.makeText(chatContext, "Connect the Redmi to Wi-Fi first.", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            val hostIntent = Intent(chatContext, AiHostService::class.java).apply {
+                                                action = AiHostService.ACTION_START
+                                                putExtra(AiHostService.EXTRA_TIER, modelTier)
+                                            }
+                                            androidx.core.content.ContextCompat.startForegroundService(chatContext, hostIntent)
+                                            hostStarted = true
+                                            Toast.makeText(chatContext, "Starting Novamp Wi-Fi host…", Toast.LENGTH_SHORT).show()
+                                            showHostDialog = false
+                                        }
+                                    }) { Text("Start server") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = {
+                                        chatContext.stopService(Intent(chatContext, AiHostService::class.java))
+                                        hostStarted = false
+                                        showHostDialog = false
+                                    }) { Text("Stop server") }
+                                }
+                            )
+                        }
                         Box {
                             TextButton(onClick = { showModelMenu = true }) {
                                 val emoji = when (modelTier) { "swift" -> "⚡"; "genius" -> "🧠"; else -> "🎯" }
