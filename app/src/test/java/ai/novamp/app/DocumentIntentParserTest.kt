@@ -25,6 +25,12 @@ class DocumentIntentParserTest {
     }
 
     @Test
+    fun respectsAnExplicitNegativeInstruction() {
+        assertFalse(DocumentIntentParser.parse("Don't save this PDF").shouldSave)
+        assertFalse(DocumentIntentParser.parse("I do not want to save it").shouldSave)
+    }
+
+    @Test
     fun extractsAnExplicitSimpleName() {
         assertEquals("Thermodynamics",
             DocumentIntentParser.parse("Save this and call it Thermodynamics").requestedName)
