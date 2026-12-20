@@ -196,7 +196,7 @@ class MainActivity : Activity() {
                 val savedNames = mutableListOf<String>()
                 pendingFiles.forEach { file ->
                     runCatching {
-                        savedNames.add(documentStore.import(file, command.requestedName).displayName)
+                        savedNames.add(documentStore.saveToLibrary(file, command.requestedName).displayName)
                     }.onFailure {
                         savedNames.add("Could not save ${file.name}")
                     }
