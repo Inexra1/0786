@@ -52,6 +52,7 @@ No complete Android source checkout or revision-locked manifest exists yet. Nova
 - [Build host requirements](docs/BUILD-HOST-REQUIREMENTS.md)
 - [First Android 10 build workflow](docs/FIRST-BUILD-WORKFLOW.md)
 - [Pinned twolip device-tree audit](docs/DEVICE-TREE-AUDIT.md)
+- [Baseline hardware-package dependency matrix](docs/BASELINE-PACKAGE-DEPENDENCY-MATRIX.md)
 - [Vendor blob provenance and extraction audit](docs/VENDOR-BLOB-PROVENANCE.md)
 - [Device capability profile](docs/DEVICE-CAPABILITY-PROFILE.md)
 - [Security and data-protection requirements](docs/SECURITY-AND-DATA-PROTECTION.md)
