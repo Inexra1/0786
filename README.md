@@ -17,7 +17,7 @@ A local-first, six-agent AI system for the Xiaomi Redmi Note 6 Pro. The first de
 
 | Agent | Name | Responsibility |
 |---|---|---|
-| Novamp AI | Main assistant, understands requests, delegates work and gives the final response |
+| Master AI | Main assistant, understands requests, delegates work and gives the final response |
 | Reasoning AI | Deeper reasoning and multi-step problem solving |
 | Vision AI | Local OCR and text extraction from images/scans |
 | Library AI | Search locally imported documents and retrieve passages |
