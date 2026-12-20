@@ -18,7 +18,8 @@ A phase is complete only when its stated checks pass. Source research, an app AP
 - [ ] Select an adequately provisioned x86_64 Linux host with SSD storage.
 - [ ] Verify branch-specific JDK, Clang, Python, host tools and package dependencies.
 - [ ] Sync LineageOS 17.1 and verify the exact device/common/kernel revisions.
-- [ ] Obtain permitted donor firmware packages and independently verify their provenance and publisher checksums.\n- [x] Add a local-only SHA-256 inventory tool for the three donor archive roles; it records identity but does not authenticate archives or validate their contents.
+- [ ] Obtain permitted donor firmware packages and independently verify their provenance and publisher checksums.
+- [x] Add a local-only SHA-256 inventory tool for the three donor archive roles; it records identity but does not authenticate archives or validate their contents.
 - [ ] Extract the branch-matched vendor blobs locally with the pinned Android 10 helper; verify generated vendor makefiles, expected hashes and camera shim fixup. Keep blobs local and untracked.
 - [ ] Confirm physical partition layout, firmware and recovery compatibility from existing baseline evidence. (BoardConfig declarations alone are not physical-device proof.)
 
