@@ -48,5 +48,5 @@ object AgentRouter {
     }
 
     private fun containsAny(text: String, vararg phrases: String): Boolean =
-        phrases.any(text::contains)
+        phrases.any { phrase -> text.contains(phrase) }
 }
