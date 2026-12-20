@@ -65,7 +65,7 @@ class AiHostService : Service() {
                 val token = getOrCreateHostToken(this@AiHostService)
                 val server = NovampHttpServer(token) { prompt ->
                     val formatted = "<|im_start|>system\nYou are Novamp, a concise helpful AI assistant. You are running locally on the user's phone. Do not claim to have internet access.\n/no_think<|im_end|>\n<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"
-                    native.generate(formatted, 256)
+                    synchronized(native) { native.generate(formatted, 256) }
                 }
                 server.start()
                 httpServer = server
