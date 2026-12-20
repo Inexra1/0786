@@ -1,0 +1,58 @@
+name: Novamp Android APK
+
+on:
+  push:
+    branches: [ "novamp/hushai-foundation" ]
+    paths:
+      - "android/**"
+      - ".github/workflows/novamp-android.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/novamp-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.2.1"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+
+      - name: Build Novamp debug APK
+        working-directory: android
+        env:
+          ANDROID_NDK_VERSION: "27.2.12479018"
+        run: |
+          gradle --no-daemon --stacktrace :app:assembleDebug \
+            -Pandroid.injected.build.abi=arm64-v8a
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: novamp-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
