@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "app.novamp.android"
+    namespace = "app.hushai.android"
     compileSdk {
         version = release(36) {
             minorApiLevel = 1
