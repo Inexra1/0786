@@ -42,7 +42,7 @@ fun getAvailableStorageMB(): Long {
 }
 
 @Composable
-fun ModelSelectionScreen(deviceRam: Int, onModelSelected: (String) -> Unit, isSettings: Boolean = false) {
+fun ModelSelectionScreen(deviceRam: Int, onModelSelected: (String) -> Unit, isSettings: Boolean = false, onConnectToHost: () -> Unit = {}) {
     val context = LocalContext.current
     val storageMB = remember { getAvailableStorageMB() }
     val storageGB = storageMB / 1024f
@@ -212,6 +212,10 @@ fun ModelSelectionScreen(deviceRam: Int, onModelSelected: (String) -> Unit, isSe
                     if (isSettings) "Switch to ${tier.name}" else "Download ${tier.name} (${if (tier.sizeMB >= 1000) "${tier.sizeMB/1000} GB" else "${tier.sizeMB} MB"})",
                     fontSize = 16.sp, fontWeight = FontWeight.SemiBold
                 )
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = onConnectToHost, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp)) {
+                Text("Use AI hosted on another phone")
             }
             Spacer(Modifier.height(6.dp))
             Text(
