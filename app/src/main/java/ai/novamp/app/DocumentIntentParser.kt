@@ -2,7 +2,8 @@ package ai.novamp.app
 
 /**
  * Conservative first-stage intent detection. The future Core model will replace
- * this phrase matcher; ambiguous requests must never trigger permanent storage.
+ * this phrase matcher and understand context across turns. Ambiguous requests
+ * must never trigger permanent storage.
  */
 data class DocumentCommand(
     val shouldSave: Boolean,
@@ -14,10 +15,15 @@ object DocumentIntentParser {
         "save this", "save these", "save it", "save them",
         "keep this", "keep these", "keep it", "keep them",
         "add this to my library", "add these to my library",
-        "put this in my library", "store this", "store these",
-        "keep this for later", "download it into the phone",
+        "add it to my library", "put this in my library",
+        "put it in my library", "store this", "store these",
+        "keep this for later", "keep these for later",
+        "download it into the phone", "download it into my phone",
         "save it on the phone", "save it to my phone",
-        "put it in phone storage", "add it to my documents"
+        "save it into the phone", "save it in the phone",
+        "upload it into the phone", "upload them into the phone",
+        "put it in phone storage", "add it to my documents",
+        "save in my library", "store in my library"
     )
 
     fun parse(text: String): DocumentCommand {
