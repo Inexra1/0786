@@ -282,6 +282,10 @@ class MainActivity : Activity() {
         messages.forEach { message ->
             val bubble = TextView(this).apply {
                 text = buildString {
+                    if (message.role == "assistant" && message.agentName != null) {
+                        append(message.agentName)
+                        append(" has answered\\n\\n")
+                    }
                     append(message.text)
                     if (message.attachmentNames.isNotEmpty()) {
                         append("\n\n")
