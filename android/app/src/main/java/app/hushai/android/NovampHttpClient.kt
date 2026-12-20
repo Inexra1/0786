@@ -6,8 +6,9 @@ import java.net.URL
 
 /** Client for a Novamp host running on another phone on the same trusted Wi-Fi. */
 object NovampHttpClient {
-    fun checkHost(baseUrl: String): String {
-        val connection = open(baseUrl.trimEnd('/') + "/health", null)
+    fun checkHost(baseUrl: String, token: String): String {
+        require(token.isNotBlank()) { "Enter the access token displayed by the Redmi host." }
+        val connection = open(baseUrl.trimEnd('/') + "/health", token)
         try {
             connection.requestMethod = "GET"
             connection.connectTimeout = 5000
