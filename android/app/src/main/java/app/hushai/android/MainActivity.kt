@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
                         prefs.edit().putBoolean("onboarded", true).apply()
                         screen = "model"
                     })
-                    "model" -> ModelSelectionScreen(deviceRam = deviceRam, onModelSelected = { tier ->
+                    "model" -> ModelSelectionScreen(deviceRam = deviceRam, onConnectToHost = { screen = "chat" }, onModelSelected = { tier ->
                         selectedTier = tier
                         prefs.edit().putString("model_tier", tier).apply()
                         if (llmEngine.isModelDownloaded(tier)) {
@@ -228,6 +228,10 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var showModelMenu by remember { mutableStateOf(false) }
     var showHostDialog by remember { mutableStateOf(false) }
+    var showConnectDialog by remember { mutableStateOf(false) }
+    var remoteHostUrl by remember { mutableStateOf(chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).getString("remote_host_url", "") ?: "") }
+    var remoteHostToken by remember { mutableStateOf(chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).getString("remote_host_token", "") ?: "") }
+    var remoteConnected by remember { mutableStateOf(false) }
     var hostStarted by remember { mutableStateOf(false) }
     var pdfText by remember { mutableStateOf<String?>(null) }
     var pdfName by remember { mutableStateOf("") }
@@ -400,6 +404,28 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                     actions = {
                         TextButton(onClick = { showHostDialog = true }) {
                             Text(if (hostStarted) "Hosting" else "Host", fontSize = 13.sp)
+                        }
+                        TextButton(onClick = { showConnectDialog = true }) { Text(if (remoteConnected) "Connected" else "Connect", fontSize = 13.sp) }
+                        if (showConnectDialog) {
+                            AlertDialog(onDismissRequest = { showConnectDialog = false }, title = { Text("Connect to Redmi AI host") },
+                                text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Enter the server address and access token shown on the Redmi phone. Both phones must use the same Wi-Fi network.")
+                                    OutlinedTextField(value = remoteHostUrl, onValueChange = { remoteHostUrl = it }, label = { Text("Host address") }, singleLine = true, placeholder = { Text("http://192.168.1.10:8765") })
+                                    OutlinedTextField(value = remoteHostToken, onValueChange = { remoteHostToken = it }, label = { Text("Access token") }, singleLine = true)
+                                } },
+                                confirmButton = { TextButton(onClick = { scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { NovampHttpClient.checkHost(remoteHostUrl) }
+                                        chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().putString("remote_host_url", remoteHostUrl.trim().trimEnd('/')).putString("remote_host_token", remoteHostToken.trim()).apply()
+                                        remoteConnected = true; showConnectDialog = false
+                                        Toast.makeText(chatContext, "Connected to Novamp host.", Toast.LENGTH_SHORT).show()
+                                    } catch (error: Exception) { remoteConnected = false; Toast.makeText(chatContext, error.message ?: "Could not connect", Toast.LENGTH_LONG).show() }
+                                } }) { Text("Test & connect") } },
+                                dismissButton = { TextButton(onClick = {
+                                    remoteConnected = false; remoteHostUrl = ""; remoteHostToken = ""
+                                    chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().remove("remote_host_url").remove("remote_host_token").apply()
+                                    showConnectDialog = false
+                                }) { Text("Disconnect") } })
                         }
                         if (showHostDialog) {
                             val token = remember { getOrCreateHostToken(chatContext) }
@@ -612,6 +638,20 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                                 pdfName = ""
                                             }
                                         }
+                                        isGenerating = false
+                                    } else if (remoteHostUrl.isNotBlank() && remoteHostToken.isNotBlank()) {
+                                        listState.animateScrollToItem(maxOf(0, messages.size - 1))
+                                        messages = messages + Message("Sending to Redmi AI host…", isUser = false, isStreaming = true)
+                                        try {
+                                            val remotePrompt = if (pdfText != null) "Context from document '$pdfName':\\n${pdfText}\\n\\nUser question: $userMsg" else userMsg
+                                            val answer = withContext(Dispatchers.IO) { NovampHttpClient.complete(remoteHostUrl, remoteHostToken, remotePrompt) }
+                                            val agent = AgentRouter.route(userMsg, hasDocumentContext = pdfText != null)
+                                            val reply = "[${agent.displayName} · Redmi host]\\n$answer"
+                                            messages = messages.dropLast(1) + Message(reply, isUser = false)
+                                            val title = messages.firstOrNull { it.isUser }?.content?.take(40) ?: "New chat"
+                                            convoDB.save(Conversation(currentConvoId, title, messages.filter { !it.isStreaming }, modelTier, System.currentTimeMillis()))
+                                            savedConvos = convoDB.loadAll()
+                                        } catch (error: Exception) { messages = messages.dropLast(1) + Message("Could not reach the Redmi AI host: ${error.message ?: "connection failed"}", isUser = false) }
                                         isGenerating = false
                                     } else {
                                     listState.animateScrollToItem(maxOf(0, messages.size - 1))
