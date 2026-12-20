@@ -12,7 +12,22 @@ import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import kotlinx.coroutines.tasks.await
+import com.google.android.gms.tasks.Task
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+private suspend fun <T> Task<T>.awaitNovamp(): T = suspendCancellableCoroutine { continuation ->
+    addOnSuccessListener { value ->
+        if (continuation.isActive) continuation.resume(value)
+    }
+    addOnFailureListener { error ->
+        if (continuation.isActive) continuation.resumeWithException(error)
+    }
+    addOnCanceledListener {
+        continuation.cancel()
+    }
+}
 
 object PdfReader {
 
@@ -135,7 +150,7 @@ object PdfReader {
 
                 val image = InputImage.fromBitmap(bitmap, 0)
                 try {
-                    val text = recognizer.process(image).await()
+                    val text = recognizer.process(image).awaitNovamp()
                     result.append(text.text).append("\n")
                 } catch (e: Exception) {
                     Log.e("PdfReader", "OCR failed on page $i", e)
