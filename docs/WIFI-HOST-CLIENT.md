@@ -38,7 +38,8 @@ The host screen shows only what the service has actually reached:
 - Response: the standard `choices[0].message.content` plus a `novamp` object:
   `{"executed_on":"host","executed_agent":"reasoning","agent_name":"Reasoning AI","model_tier":"swift"}`.
   The client labels replies from `agent_name`, so a label always names the agent whose instruction actually ran.
-- Prompts are capped at 6000 characters and the last 4 turns are kept, to fit the 2048-token context.
+- Request bodies require `Content-Length` and are capped at 64 KiB before NanoHTTPD parses them; the user prompt is capped at 6000 characters. Oversized requests receive HTTP 413 rather than silent truncation. The last 4 history turns are kept, with each turn capped at 600 characters, to limit context use.
+- Local chat Stop only cancels a local-chat generation; it cannot interrupt a Wi-Fi host request. Host and local generation share the native mutex, and host requests return HTTP 503 if they cannot acquire it within 60 seconds.
 - This initial API returns a complete response; streaming and conversation persistence are later improvements.
 
 ## Safety and privacy boundaries
