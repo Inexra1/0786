@@ -276,7 +276,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
             pendingAttachmentName = pdfName
             val mimeType = chatContext.contentResolver.getType(uri) ?: ""
             if (mimeType.startsWith("image/")) {
-                messages = messages + Message("🖼️ $pdfName attached. Vision AI is scanning it locally...", isUser = false)
+                messages = messages + Message("🖼️ $pdfName attached. Extracting text locally...", isUser = false)
                 scope.launch {
                     val imageText = ImageTextReader.extract(chatContext, uri, maxChars = docCharBudget + 1)
                     if (imageText.startsWith("⚠️")) {
