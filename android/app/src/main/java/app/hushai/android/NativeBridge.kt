@@ -207,7 +207,7 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
         // Run generation on IO thread; ModelRuntime serializes it with any Wi-Fi host request
         CoroutineScope(Dispatchers.IO.limitedParallelism(1)).launch {
             try {
-                ModelRuntime.generate(formatted, 500, onToken = tokenFilter)
+                ModelRuntime.generate(formatted, 500, owner = ModelOwner.LOCAL_CHAT, onToken = tokenFilter)
                 withContext(Dispatchers.Main) {
                     val elapsed = (System.currentTimeMillis() - startTime) / 1000.0
                     val timeStr = if (elapsed >= 60) "${(elapsed / 60).toInt()}m ${(elapsed % 60).toInt()}s" else String.format("%.1f", elapsed) + "s"
@@ -288,7 +288,7 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
 
     /** Stops generation. Does not unload: the Wi-Fi host may be using the same resident model. */
     fun stop() {
-        ModelRuntime.stopGeneration()
+        ModelRuntime.stopGeneration(ModelOwner.LOCAL_CHAT)
     }
 
     /** Forgets this chat's model reference. The shared native model is released only by ModelRuntime. */
