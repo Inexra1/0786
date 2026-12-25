@@ -58,14 +58,14 @@ class NovampHttpServer(
             return json(Response.Status.LENGTH_REQUIRED, "Content-Length is required")
         }
         if (declaredLength < 0 || declaredLength > MAX_REQUEST_BODY_BYTES) {
-            return json(Response.Status.REQUEST_ENTITY_TOO_LARGE, "Request body exceeds the 64 KiB limit")
+            return json(Response.Status.PAYLOAD_TOO_LARGE, "Request body exceeds the 64 KiB limit")
         }
         return try {
             val files = HashMap<String, String>()
             session.parseBody(files)
             val rawBody = files["postData"] ?: "{}"
             if (rawBody.toByteArray(Charsets.UTF_8).size > MAX_REQUEST_BODY_BYTES) {
-                return json(Response.Status.REQUEST_ENTITY_TOO_LARGE, "Request body exceeds the 64 KiB limit")
+                return json(Response.Status.PAYLOAD_TOO_LARGE, "Request body exceeds the 64 KiB limit")
             }
             val body = JSONObject(rawBody)
             val turns = parseTurns(body)
@@ -74,7 +74,7 @@ class NovampHttpServer(
                 return json(Response.Status.BAD_REQUEST, "A non-empty prompt or messages array ending in a user message is required")
             }
             if (last.second.length > MAX_PROMPT_CHARS) {
-                return json(Response.Status.REQUEST_ENTITY_TOO_LARGE, "User message is too large. Keep it under 6,000 characters.")
+                return json(Response.Status.PAYLOAD_TOO_LARGE, "User message is too large. Keep it under 6,000 characters.")
             }
             val request = HostRequest(
                 agent = NovampAgent.fromWireId(body.optString("novamp_agent", null)),
