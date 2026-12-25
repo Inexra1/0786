@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.SharedFlow
 /**
  * JNI bridge to llama.cpp for on-device inference.
  *
+ * The native library holds one process-wide model, so app code must not create its own instance.
+ * Use [ModelRuntime], which owns the single NativeBridge and serializes loads and generations.
+ *
  * Usage:
  *   val bridge = NativeBridge()
  *   bridge.loadModel("/path/to/qwen3-1.7b-q4_k_m.gguf", 2048, 4)
@@ -102,44 +105,44 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
 
     private val isBudget = deviceRam <= 5
 
-    private val bridge = NativeBridge()
-    private var isLoaded = false
+    /** Path this chat last loaded. The native model itself is owned by [ModelRuntime], never by this object. */
     private var loadedPath: String? = null
 
     /**
-     * Load the model. Call once, not per message.
+     * Load the model. Calling it again with the already-resident path is a no-op.
      *
      * @param path     Absolute file path to the GGUF model
-     * @param onLoaded Called on success
-     * @param onError  Called on failure with error message
+     * @param onLoaded Called on success (main thread)
+     * @param onError  Called on failure with a user-facing message (main thread)
      */
     fun loadModel(path: String, onLoaded: () -> Unit, onError: (String) -> Unit) {
-        if (path == loadedPath && isLoaded) {
+        if (path == loadedPath && isReady()) {
             Log.d("InferenceV2", "Model already loaded, skipping")
             onLoaded()
             return
         }
         val nThreads = maxOf(2, minOf(4, Runtime.getRuntime().availableProcessors() / 2))
+        val nCtx = if (path.contains("0.6b") || isBudget) 2048 else 4096
         Log.d("InferenceV2", "Loading model: $path (threads=$nThreads)")
 
         CoroutineScope(Dispatchers.IO.limitedParallelism(1)).launch {
-            try {
-                val nCtx = if (path.contains("0.6b") || isBudget) 2048 else 4096
-                val success = bridge.loadModel(path, nCtx, nThreads)
-                withContext(Dispatchers.Main) {
-                    if (success) {
-                        isLoaded = true
-                        loadedPath = path
-                        Log.i("InferenceV2", "Model loaded: ${bridge.getModelInfo()}")
-                        onLoaded()
-                    } else {
-                        isLoaded = false
-                        onError("Failed to load model. Device may not have enough free RAM.")
-                    }
-                }
+            val result = try {
+                ModelRuntime.load(path, nCtx, nThreads, ModelOwner.LOCAL_CHAT)
             } catch (e: Exception) {
                 Log.e("InferenceV2", "Load failed", e)
-                withContext(Dispatchers.Main) { onError(e.message ?: "Load failed") }
+                Result.failure<Unit>(e)
+            }
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    onSuccess = {
+                        loadedPath = path
+                        onLoaded()
+                    },
+                    onFailure = { error ->
+                        loadedPath = null
+                        onError(error.message ?: "Failed to load model. Device may not have enough free RAM.")
+                    }
+                )
             }
         }
     }
@@ -164,7 +167,7 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
         onDone: () -> Unit,
         onError: (String) -> Unit
     ) {
-        if (!isLoaded) {
+        if (!isReady()) {
             onError("Model not loaded")
             return
         }
@@ -172,13 +175,12 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
         // Build the formatted prompt with chat template
         val formatted = buildChatPrompt(prompt, history, tier, installedApps, agent)
 
-        var tokenCount = 0
         val startTime = System.currentTimeMillis()
         var insideThink = false
         var outputStarted = false
 
-        // Set up streaming callback
-        bridge.tokenCallback = fun(token: String) {
+        // Streaming filter, applied to each token piece as the native layer emits it
+        val tokenFilter: (String) -> Unit = fun(token: String) {
             // Track think blocks
             if (token.contains("<think>")) insideThink = true
             if (token.contains("</think>")) { insideThink = false; return }
@@ -198,15 +200,14 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
             if (!outputStarted && clean.isBlank()) return
             if (clean.isNotEmpty()) {
                 outputStarted = true
-                tokenCount++
                 onToken(clean)
             }
         }
 
-        // Run generation on IO thread
+        // Run generation on IO thread; ModelRuntime serializes it with any Wi-Fi host request
         CoroutineScope(Dispatchers.IO.limitedParallelism(1)).launch {
             try {
-                val result = bridge.generate(formatted, 500)
+                ModelRuntime.generate(formatted, 500, onToken = tokenFilter)
                 withContext(Dispatchers.Main) {
                     val elapsed = (System.currentTimeMillis() - startTime) / 1000.0
                     val timeStr = if (elapsed >= 60) "${(elapsed / 60).toInt()}m ${(elapsed % 60).toInt()}s" else String.format("%.1f", elapsed) + "s"
@@ -285,15 +286,16 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
         }
     }
 
+    /** Stops generation. Does not unload: the Wi-Fi host may be using the same resident model. */
     fun stop() {
-        bridge.stopGeneration()
+        ModelRuntime.stopGeneration()
     }
 
+    /** Forgets this chat's model reference. The shared native model is released only by ModelRuntime. */
     fun release() {
         stop()
-        bridge.release()
-        isLoaded = false
+        loadedPath = null
     }
 
-    fun isReady(): Boolean = isLoaded && bridge.isModelLoaded()
+    fun isReady(): Boolean = loadedPath?.let { ModelRuntime.isResident(it) } ?: false
 }

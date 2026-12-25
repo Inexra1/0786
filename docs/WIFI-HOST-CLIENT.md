@@ -12,12 +12,33 @@ The Redmi Note 6 Pro is the inference host. A second phone is a client and sends
 - Keep the service alive with a foreground notification while it is running.
 - Stop inference and release native resources when the host is stopped.
 
+## Host states
+
+The host screen shows only what the service has actually reached:
+
+- **Stopped**: no service running; model released.
+- **Starting**: foreground service is up; checking the model file and Wi-Fi address.
+- **Loading**: loading the selected GGUF into native memory through `ModelRuntime`.
+- **Ready**: model resident, port 8765 bound, and an authenticated loopback `GET /health` succeeded.
+- **Failed**: shows the reason (model missing, no Wi-Fi, model load failed, port in use). The model is released and the service stops.
+
+## Model ownership
+
+- `ModelRuntime` is the only object that talks to the native llama.cpp bridge. Local chat and the Wi-Fi host both use it.
+- Only one model is resident at a time. While the host is serving, local chat cannot load a different model; it shows an error asking you to stop hosting first.
+- Local chat and remote requests are serialized. A remote request waits up to 60 seconds for a running local generation, then returns HTTP 503 "busy".
+
 ## Client contract
 
 - Health check: `GET /health`
 - Chat: `POST /v1/chat/completions`
-- Authentication: `Authorization: Bearer <host token>`
-- Chat body accepts either `{"prompt":"..."}` or an OpenAI-style `{"messages":[{"role":"user","content":"..."}]}`.
+- Authentication: `Authorization: Bearer <host token>` (compared in constant time)
+- Chat body accepts either `{"prompt":"..."}` or an OpenAI-style `{"messages":[{"role":"user","content":"..."}]}`. Only user and assistant turns are used; client-supplied system messages are ignored.
+- Optional `"novamp_agent"` field: one of `master`, `reasoning`, `vision`, `library`, `language`, `voice`. Unknown or missing values run as `master`.
+- Response: the standard `choices[0].message.content` plus a `novamp` object:
+  `{"executed_on":"host","executed_agent":"reasoning","agent_name":"Reasoning AI","model_tier":"swift"}`.
+  The client labels replies from `agent_name`, so a label always names the agent whose instruction actually ran.
+- Prompts are capped at 6000 characters and the last 4 turns are kept, to fit the 2048-token context.
 - This initial API returns a complete response; streaming and conversation persistence are later improvements.
 
 ## Safety and privacy boundaries
@@ -27,6 +48,7 @@ The Redmi Note 6 Pro is the inference host. A second phone is a client and sends
 - Token is generated per installation and must be shared intentionally with the client.
 - Use only on a trusted private Wi-Fi network. The initial HTTP transport is not encrypted; do not expose the port to the public internet or use it on untrusted networks.
 - Only one model is loaded on the host.
+- Downloads go to a `.part` temp file and are renamed only after the full size is received. Cancel or failure deletes the temp file. The optional SHA-256 check warns on mismatch but keeps the file, so custom GGUF builds remain usable for personal testing.
 
 ## Remaining work
 

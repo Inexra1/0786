@@ -31,7 +31,8 @@ fun DownloadScreen(
     LaunchedEffect(Unit) { onStartDownload() }
     LaunchedEffect(downloadState) {
         if (downloadState is DownloadState.Complete) {
-            kotlinx.coroutines.delay(1000)
+            // Keep a checksum warning on screen long enough to read it.
+            kotlinx.coroutines.delay(if (downloadState.integrityNote != null) 4000 else 1000)
             onComplete()
         }
     }
@@ -88,6 +89,10 @@ fun DownloadScreen(
                     Text("Ready!", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Spacer(Modifier.height(8.dp))
                     Text("Your AI is set up and ready to go", fontSize = 14.sp, color = Color.White.copy(alpha = 0.5f))
+                    downloadState.integrityNote?.let { note ->
+                        Spacer(Modifier.height(16.dp))
+                        Text(note, fontSize = 13.sp, color = Color(0xFFFBBC04), textAlign = TextAlign.Center)
+                    }
                 }
                 is DownloadState.Error -> {
                     Text("❌", fontSize = 48.sp)

@@ -123,6 +123,23 @@ class MainActivity : ComponentActivity() {
 }
 
 
+/** Short label for the top bar; only "Hosting" once the host is actually serving. */
+fun hostStatusLabel(status: HostStatus): String = when (status) {
+    is HostStatus.Stopped -> "Host"
+    is HostStatus.Starting -> "Starting…"
+    is HostStatus.Loading -> "Loading…"
+    is HostStatus.Ready -> "Hosting"
+    is HostStatus.Failed -> "Host failed"
+}
+
+fun hostStatusDetail(status: HostStatus): String = when (status) {
+    is HostStatus.Stopped -> "Stopped"
+    is HostStatus.Starting -> "Starting…"
+    is HostStatus.Loading -> "Loading ${status.modelName} into memory…"
+    is HostStatus.Ready -> "Ready at ${status.address}"
+    is HostStatus.Failed -> "Failed"
+}
+
 fun detectInstalledApps(context: Context): String {
     val apps = mapOf(
         "com.google.android.apps.maps" to "Google Maps",
@@ -232,7 +249,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
     var remoteHostUrl by remember { mutableStateOf(chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).getString("remote_host_url", "") ?: "") }
     var remoteHostToken by remember { mutableStateOf(chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).getString("remote_host_token", "") ?: "") }
     var remoteConnected by remember { mutableStateOf(false) }
-    var hostStarted by remember { mutableStateOf(false) }
+    val hostStatus by AiHostService.status.collectAsState()
     var pdfText by remember { mutableStateOf<String?>(null) }
     var pdfName by remember { mutableStateOf("") }
     var pendingAttachmentUri by remember { mutableStateOf<Uri?>(null) }
@@ -403,7 +420,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                     },
                     actions = {
                         TextButton(onClick = { showHostDialog = true }) {
-                            Text(if (hostStarted) "Hosting" else "Host", fontSize = 13.sp)
+                            Text(hostStatusLabel(hostStatus), fontSize = 13.sp)
                         }
                         TextButton(onClick = { showConnectDialog = true }) { Text(if (remoteConnected) "Connected" else "Connect", fontSize = 13.sp) }
                         if (showConnectDialog) {
@@ -440,10 +457,14 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                         Text("API path: /v1/chat/completions")
                                         Text("Access token: $token")
                                         Text("Keep this token private. Anyone with it and access to your Wi-Fi can use the host.")
+                                        Text("Status: ${hostStatusDetail(hostStatus)}", fontWeight = FontWeight.SemiBold)
+                                        val failure = hostStatus as? HostStatus.Failed
+                                        if (failure != null) Text(failure.message, color = Color(0xFFB3261E), fontSize = 13.sp)
                                     }
                                 },
                                 confirmButton = {
-                                    TextButton(onClick = {
+                                    val canStart = hostStatus is HostStatus.Stopped || hostStatus is HostStatus.Failed
+                                    TextButton(enabled = canStart, onClick = {
                                         if (!llmEngine.isModelDownloaded(modelTier)) {
                                             Toast.makeText(chatContext, "Download the selected AI model first.", Toast.LENGTH_LONG).show()
                                         } else if (ipAddress == "Connect to Wi-Fi") {
@@ -454,16 +475,15 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                                 putExtra(AiHostService.EXTRA_TIER, modelTier)
                                             }
                                             androidx.core.content.ContextCompat.startForegroundService(chatContext, hostIntent)
-                                            hostStarted = true
                                             Toast.makeText(chatContext, "Starting Novamp Wi-Fi host…", Toast.LENGTH_SHORT).show()
                                             showHostDialog = false
                                         }
                                     }) { Text("Start server") }
                                 },
                                 dismissButton = {
-                                    TextButton(onClick = {
+                                    val canStop = hostStatus is HostStatus.Starting || hostStatus is HostStatus.Loading || hostStatus is HostStatus.Ready
+                                    TextButton(enabled = canStop, onClick = {
                                         chatContext.stopService(Intent(chatContext, AiHostService::class.java))
-                                        hostStarted = false
                                         showHostDialog = false
                                     }) { Text("Stop server") }
                                 }
@@ -643,11 +663,12 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                         listState.animateScrollToItem(maxOf(0, messages.size - 1))
                                         messages = messages + Message("Sending to Redmi AI host…", isUser = false, isStreaming = true)
                                         try {
-                                            val remotePrompt = if (pdfText != null) "Context from document '$pdfName':\\n${pdfText}\\n\\nUser question: $userMsg" else userMsg
-                                            val answer = withContext(Dispatchers.IO) { NovampHttpClient.complete(remoteHostUrl, remoteHostToken, remotePrompt) }
-                                            val agent = AgentRouter.route(userMsg, hasDocumentContext = pdfText != null)
-                                            val reply = "[${agent.displayName} · Redmi host]\\n$answer"
-                                            messages = messages.dropLast(1) + Message(reply, isUser = false)
+                                            val remotePrompt = if (pdfText != null) "Context from document '$pdfName':\n${pdfText}\n\nUser question: $userMsg" else userMsg
+                                            // The agent requested here is sent to the host, which runs its instruction and reports it back.
+                                            val requestedAgent = AgentRouter.route(userMsg, hasDocumentContext = pdfText != null)
+                                            val remote = withContext(Dispatchers.IO) { NovampHttpClient.complete(remoteHostUrl, remoteHostToken, remotePrompt, requestedAgent) }
+                                            val label = remote.executedAgentName?.let { "[$it · Redmi host]" } ?: "[Redmi host]"
+                                            messages = messages.dropLast(1) + Message("$label\n${remote.content}", isUser = false)
                                             val title = messages.firstOrNull { it.isUser }?.content?.take(40) ?: "New chat"
                                             convoDB.save(Conversation(currentConvoId, title, messages.filter { !it.isStreaming }, modelTier, System.currentTimeMillis()))
                                             savedConvos = convoDB.loadAll()
@@ -687,7 +708,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                                     onError = { err -> scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("Error: $err", isUser = false); isGenerating = false } }
                                                 )
                                             },
-                                            onError = { err -> scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("⚠️ Couldn't load the AI model. This usually means your device needs more free RAM.\n\nTry:\n- Close other apps and try again\n- Switch to a smaller model (Smart or Swift)\n- Restart your phone if the issue persists", isUser = false); isGenerating = false } }
+                                            onError = { err -> scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("⚠️ $err\n\nTry:\n- Close other apps and try again\n- Switch to a smaller model (Smart or Swift)\n- Restart your phone if the issue persists", isUser = false); isGenerating = false } }
                                         )
                                     } else {
                                         messages = messages.dropLast(1) + Message("Model not found. Re-download needed.", isUser = false)

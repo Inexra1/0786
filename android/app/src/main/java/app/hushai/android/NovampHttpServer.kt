@@ -1,21 +1,50 @@
 package app.hushai.android
 
 import fi.iki.elonen.NanoHTTPD
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
-/** Small authenticated, local-network API. It intentionally exposes no file or shell endpoints. */
+/** One chat request as the host will execute it. */
+data class HostRequest(
+    val agent: NovampAgent,
+    val history: List<Pair<String, String>>,
+    val userMessage: String
+)
+
+/**
+ * Small authenticated, local-network API. It intentionally exposes no file or shell endpoints.
+ *
+ * [answer] runs the request on the host's model. The reply reports the agent that actually ran,
+ * so a client can never label a reply with a specialist that did not execute.
+ */
 class NovampHttpServer(
     private val accessToken: String,
-    private val generate: (String) -> String
-) : NanoHTTPD("0.0.0.0", 8765) {
+    private val modelTier: String,
+    private val answer: suspend (HostRequest) -> String
+) : NanoHTTPD(BIND_ADDRESS, PORT) {
+
+    companion object {
+        const val PORT = 8765
+        const val BIND_ADDRESS = "0.0.0.0"
+        /** Keeps prompt + system + reply inside the 2048-token context the host loads. */
+        const val MAX_PROMPT_CHARS = 6000
+        private const val MAX_HISTORY_TURNS = 4
+        private const val MAX_HISTORY_CHARS = 600
+    }
 
     override fun serve(session: IHTTPSession): Response {
-        val authorization = session.headers["authorization"].orEmpty()
-        if (authorization != "Bearer $accessToken") return json(Response.Status.UNAUTHORIZED, "A valid Novamp host token is required")
+        val expected = "Bearer $accessToken".toByteArray(Charsets.UTF_8)
+        val presented = session.headers["authorization"].orEmpty().toByteArray(Charsets.UTF_8)
+        if (!MessageDigest.isEqual(expected, presented)) {
+            return json(Response.Status.UNAUTHORIZED, "A valid Novamp host token is required")
+        }
         if (session.method == Method.GET && session.uri == "/health") {
             return newFixedLengthResponse(Response.Status.OK, "application/json", JSONObject()
                 .put("service", "novamp-local-ai")
                 .put("status", "ready")
+                .put("model_tier", modelTier)
                 .toString())
         }
         if (session.method != Method.POST || session.uri != "/v1/chat/completions") {
@@ -25,29 +54,83 @@ class NovampHttpServer(
             val files = HashMap<String, String>()
             session.parseBody(files)
             val body = JSONObject(files["postData"] ?: "{}")
-            val messages = body.optJSONArray("messages")
-            val prompt = if (messages != null && messages.length() > 0) {
-                (0 until messages.length()).mapNotNull { index ->
-                    messages.optJSONObject(index)?.let { it.optString("content") }
-                }.joinToString("\n")
-            } else body.optString("prompt")
-            if (prompt.isBlank()) return json(Response.Status.BAD_REQUEST, "A non-empty prompt or messages array is required")
-            val answer = generate(prompt)
+            val turns = parseTurns(body)
+            val last = turns.lastOrNull()
+            if (last == null || last.first != "user") {
+                return json(Response.Status.BAD_REQUEST, "A non-empty prompt or messages array ending in a user message is required")
+            }
+            val request = HostRequest(
+                agent = NovampAgent.fromWireId(body.optString("novamp_agent", null)),
+                history = turns.dropLast(1).takeLast(MAX_HISTORY_TURNS)
+                    .map { (role, content) -> role to content.take(MAX_HISTORY_CHARS) },
+                userMessage = last.second.take(MAX_PROMPT_CHARS)
+            )
+            val reply = runBlocking { answer(request) }
             newFixedLengthResponse(
                 Response.Status.OK,
                 "application/json; charset=utf-8",
                 JSONObject().put("id", "novamp-local").put("object", "chat.completion")
-                    .put("choices", org.json.JSONArray().put(JSONObject()
+                    .put("model", "novamp-$modelTier")
+                    .put("choices", JSONArray().put(JSONObject()
                         .put("index", 0)
-                        .put("message", JSONObject().put("role", "assistant").put("content", answer))
+                        .put("message", JSONObject().put("role", "assistant").put("content", reply))
                         .put("finish_reason", "stop")))
+                    .put("novamp", JSONObject()
+                        .put("executed_on", "host")
+                        .put("executed_agent", request.agent.wireId)
+                        .put("agent_name", request.agent.displayName)
+                        .put("model_tier", modelTier))
                     .toString()
             )
+        } catch (error: ModelBusyException) {
+            json(Response.Status.SERVICE_UNAVAILABLE, error.message ?: "Host is busy")
         } catch (error: Exception) {
             json(Response.Status.INTERNAL_ERROR, error.message ?: "Inference failed")
         }
     }
 
+    /**
+     * Reads user/assistant turns from either {"messages":[...]} or {"prompt":"..."}.
+     * Client-supplied system messages are ignored: the host's own instructions always apply.
+     */
+    private fun parseTurns(body: JSONObject): List<Pair<String, String>> {
+        val messages = body.optJSONArray("messages")
+        val turns = ArrayList<Pair<String, String>>()
+        if (messages != null) {
+            for (index in 0 until messages.length()) {
+                val message = messages.optJSONObject(index) ?: continue
+                val role = message.optString("role")
+                val content = message.optString("content").trim()
+                if ((role == "user" || role == "assistant") && content.isNotEmpty()) turns.add(role to content)
+            }
+        } else {
+            val prompt = body.optString("prompt").trim()
+            if (prompt.isNotEmpty()) turns.add("user" to prompt)
+        }
+        return turns
+    }
+
     private fun json(status: Response.IStatus, message: String): Response =
         newFixedLengthResponse(status, "application/json; charset=utf-8", JSONObject().put("error", message).toString())
 }
+
+/**
+ * The exact ChatML prompt the host executes. The system text names the agent whose instruction
+ * is really applied, so the reply label matches the execution.
+ */
+internal fun buildHostPrompt(agent: NovampAgent, history: List<Pair<String, String>>, userMessage: String): String = buildString {
+    append("<|im_start|>system\n")
+    append("You are Novamp, a private assistant running on a Novamp host phone. ")
+    append(agent.instruction).append(' ')
+    append("No data leaves this phone. You work offline with no internet access, so never claim live information. ")
+    append("Respond in the user's language. Be concise.\n/no_think<|im_end|>\n")
+    for ((role, content) in history) append("<|im_start|>$role\n$content<|im_end|>\n")
+    append("<|im_start|>user\n$userMessage<|im_end|>\n")
+    append("<|im_start|>assistant\n")
+}
+
+/** Removes reasoning blocks and chat-control tokens that may appear in raw model output. */
+internal fun cleanHostAnswer(raw: String): String =
+    raw.replace(Regex("(?s)<think>.*?</think>"), "")
+        .replace(Regex("<\\|im_end\\|>|<\\|im_start\\|>|<\\|endoftext\\|>|</s>"), "")
+        .trim()
