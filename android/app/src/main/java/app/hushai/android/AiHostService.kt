@@ -107,7 +107,8 @@ class AiHostService : Service() {
                 val raw = ModelRuntime.generate(
                     formattedPrompt = buildHostPrompt(request.agent, request.history, request.userMessage),
                     maxTokens = HOST_MAX_TOKENS,
-                    maxWaitMs = HOST_BUSY_WAIT_MS
+                    maxWaitMs = HOST_BUSY_WAIT_MS,
+                    owner = ModelOwner.WIFI_HOST
                 )
                 cleanHostAnswer(raw)
             }
