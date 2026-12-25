@@ -30,6 +30,8 @@ class NovampHttpServer(
         const val BIND_ADDRESS = "0.0.0.0"
         /** Keeps prompt + system + reply inside the 2048-token context the host loads. */
         const val MAX_PROMPT_CHARS = 6000
+        /** Hard cap checked before NanoHTTPD parses/copies the JSON body. */
+        const val MAX_REQUEST_BODY_BYTES = 64 * 1024
         private const val MAX_HISTORY_TURNS = 4
         private const val MAX_HISTORY_CHARS = 600
     }
@@ -50,14 +52,29 @@ class NovampHttpServer(
         if (session.method != Method.POST || session.uri != "/v1/chat/completions") {
             return json(Response.Status.NOT_FOUND, "Endpoint not found")
         }
+        // Reject oversized or unbounded bodies before parseBody allocates the request payload.
+        val declaredLength = session.headers["content-length"]?.toLongOrNull()
+        if (declaredLength == null) {
+            return json(Response.Status.LENGTH_REQUIRED, "Content-Length is required")
+        }
+        if (declaredLength < 0 || declaredLength > MAX_REQUEST_BODY_BYTES) {
+            return json(Response.Status.REQUEST_ENTITY_TOO_LARGE, "Request body exceeds the 64 KiB limit")
+        }
         return try {
             val files = HashMap<String, String>()
             session.parseBody(files)
-            val body = JSONObject(files["postData"] ?: "{}")
+            val rawBody = files["postData"] ?: "{}"
+            if (rawBody.toByteArray(Charsets.UTF_8).size > MAX_REQUEST_BODY_BYTES) {
+                return json(Response.Status.REQUEST_ENTITY_TOO_LARGE, "Request body exceeds the 64 KiB limit")
+            }
+            val body = JSONObject(rawBody)
             val turns = parseTurns(body)
             val last = turns.lastOrNull()
             if (last == null || last.first != "user") {
                 return json(Response.Status.BAD_REQUEST, "A non-empty prompt or messages array ending in a user message is required")
+            }
+            if (last.second.toByteArray(Charsets.UTF_8).size > MAX_PROMPT_CHARS * 4) {
+                return json(Response.Status.REQUEST_ENTITY_TOO_LARGE, "User message is too large. Keep it under 6,000 characters.")
             }
             val request = HostRequest(
                 agent = NovampAgent.fromWireId(body.optString("novamp_agent", null)),
