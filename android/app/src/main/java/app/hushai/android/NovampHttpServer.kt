@@ -73,7 +73,7 @@ class NovampHttpServer(
             if (last == null || last.first != "user") {
                 return json(Response.Status.BAD_REQUEST, "A non-empty prompt or messages array ending in a user message is required")
             }
-            if (last.second.toByteArray(Charsets.UTF_8).size > MAX_PROMPT_CHARS * 4) {
+            if (last.second.length > MAX_PROMPT_CHARS) {
                 return json(Response.Status.REQUEST_ENTITY_TOO_LARGE, "User message is too large. Keep it under 6,000 characters.")
             }
             val request = HostRequest(
