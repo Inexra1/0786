@@ -40,6 +40,7 @@ The host screen shows only what the service has actually reached:
   The client labels replies from `agent_name`, so a label always names the agent whose instruction actually ran.
 - Request bodies require `Content-Length` and are capped at 64 KiB before NanoHTTPD parses them; the user prompt is capped at 6000 characters. Oversized requests receive HTTP 413 rather than silent truncation. The last 4 history turns are kept, with each turn capped at 600 characters, to limit context use.
 - Local chat Stop only cancels a local-chat generation; it cannot interrupt a Wi-Fi host request. Host and local generation share the native mutex, and host requests return HTTP 503 if they cannot acquire it within 60 seconds.
+- Image attachments currently use local text extraction/OCR and hand the extracted text to the selected agent; no image-understanding model is included in this two-phone milestone.
 - This initial API returns a complete response; streaming and conversation persistence are later improvements.
 
 ## Safety and privacy boundaries
