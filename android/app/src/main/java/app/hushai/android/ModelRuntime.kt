@@ -33,6 +33,8 @@ object ModelRuntime {
     val resident: StateFlow<String?> = _resident.asStateFlow()
 
     @Volatile private var hostPinned = false
+    /** Identifies which UI/service may cancel the currently executing native generation. */
+    @Volatile private var activeGenerationOwner: ModelOwner? = null
 
     /** True only when [path] is the resident model and the native side still reports it loaded. */
     fun isResident(path: String): Boolean = _resident.value == path && bridge.isModelLoaded()
@@ -84,6 +86,7 @@ object ModelRuntime {
         formattedPrompt: String,
         maxTokens: Int,
         maxWaitMs: Long? = null,
+        owner: ModelOwner = ModelOwner.LOCAL_CHAT,
         onToken: ((String) -> Unit)? = null
     ): String {
         val acquired = if (maxWaitMs == null) {
@@ -95,6 +98,7 @@ object ModelRuntime {
         if (!acquired) throw ModelBusyException("The AI model is busy with another request. Try again in a moment.")
         try {
             if (!bridge.isModelLoaded()) throw IllegalStateException("No model is loaded.")
+            activeGenerationOwner = owner
             bridge.tokenCallback = onToken
             val raw = withContext(Dispatchers.IO) { bridge.generate(formattedPrompt, maxTokens) }
             // The native layer reports failures as "[Error: ...]" text instead of throwing.
@@ -102,10 +106,13 @@ object ModelRuntime {
             return raw
         } finally {
             bridge.tokenCallback = null
+            activeGenerationOwner = null
             mutex.unlock()
         }
     }
 
-    /** Asks the running generation to stop. Non-blocking; does not unload anything. */
-    fun stopGeneration() = bridge.stopGeneration()
+    /** Cancels only a generation owned by the caller; local UI Stop cannot cancel a Wi-Fi request. */
+    fun stopGeneration(owner: ModelOwner = ModelOwner.LOCAL_CHAT) {
+        if (activeGenerationOwner == owner) bridge.stopGeneration()
+    }
 }
