@@ -50,6 +50,13 @@ import kotlinx.coroutines.withContext
 
 data class Message(val content: String, val isUser: Boolean, val isStreaming: Boolean = false)
 
+/** Retains an explicit marker when OCR/PDF extraction exceeds the handoff budget. */
+private fun boundedDocumentContext(raw: String, maxChars: Int): Pair<String, Boolean> {
+    if (raw.length <= maxChars) return raw to false
+    val notice = "\n[Notice: extracted document text was truncated to $maxChars characters; additional content was omitted.]"
+    return raw.take(maxChars) + notice to true
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -271,13 +278,15 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
             if (mimeType.startsWith("image/")) {
                 messages = messages + Message("🖼️ $pdfName attached. Vision AI is scanning it locally...", isUser = false)
                 scope.launch {
-                    val imageText = ImageTextReader.extract(chatContext, uri, maxChars = docCharBudget)
+                    val imageText = ImageTextReader.extract(chatContext, uri, maxChars = docCharBudget + 1)
                     if (imageText.startsWith("⚠️")) {
                         pdfText = null
                         messages = messages.dropLast(1) + Message(imageText, isUser = false)
                     } else {
-                        pdfText = imageText
-                        messages = messages.dropLast(1) + Message("🖼️ $pdfName scanned. Ask Master AI to read or explain it.", isUser = false)
+                        val (boundedText, truncated) = boundedDocumentContext(imageText, docCharBudget)
+                        pdfText = boundedText
+                        val notice = if (truncated) " Only the first $docCharBudget characters were handed to the model." else ""
+                        messages = messages.dropLast(1) + Message("🖼️ $pdfName text extracted locally.$notice Ask Master AI to read or explain it.", isUser = false)
                     }
                 }
             } else {
@@ -285,25 +294,30 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                 if (extracted == "[OCR_NEEDED]") {
                     messages = messages + Message("🔍 Scanning with OCR...", isUser = false)
                     scope.launch {
-                        val ocrText = PdfReader.extractWithOCR(chatContext, uri, maxChars = docCharBudget)
+                        val ocrText = PdfReader.extractWithOCR(chatContext, uri, maxChars = docCharBudget + 1)
                         if (ocrText.startsWith("⚠️") || ocrText.startsWith("Error")) {
                             pdfText = null
                             messages = messages.dropLast(1) + Message(ocrText, isUser = false)
                         } else {
-                            pdfText = ocrText.take(docCharBudget)
+                            val (boundedText, truncated) = boundedDocumentContext(ocrText, docCharBudget)
+                            pdfText = boundedText
                             val totalPages = try { PdfReader.getPageCount(chatContext, uri) } catch (_: Exception) { 0 }
                             val pagesRead = minOf(5, totalPages)
                             val pageMsg = if (totalPages > 5) "$pagesRead of $totalPages pages analyzed (device limit)" else "$totalPages pages analyzed"
-                            messages = messages.dropLast(1) + Message("📄 $pdfName — $pageMsg. Ask me anything.", isUser = false)
+                            val truncationMsg = if (truncated) " Extracted text was capped at $docCharBudget characters; later text was omitted." else ""
+                            messages = messages.dropLast(1) + Message("📄 $pdfName — $pageMsg.$truncationMsg Ask me anything.", isUser = false)
                         }
                     }
                 } else {
-                    pdfText = extracted.take(docCharBudget)
+                    val (boundedText, truncated) = boundedDocumentContext(extracted, docCharBudget)
+                    pdfText = boundedText
                     val totalPages = try { PdfReader.getPageCount(chatContext, uri) } catch (_: Exception) { 0 }
                     if (totalPages > 0) {
-                        messages = messages + Message("📄 $pdfName loaded ($totalPages pages). Ask me anything.", isUser = false)
+                        val truncationMsg = if (truncated) " Text was capped at $docCharBudget characters; later text was omitted." else ""
+                        messages = messages + Message("📄 $pdfName loaded ($totalPages pages).$truncationMsg Ask me anything.", isUser = false)
                     } else {
-                        messages = messages + Message("📄 $pdfName loaded. Ask me anything.", isUser = false)
+                        val truncationMsg = if (truncated) " Text was capped at $docCharBudget characters; later text was omitted." else ""
+                        messages = messages + Message("📄 $pdfName loaded.$truncationMsg Ask me anything.", isUser = false)
                     }
                 }
             }
