@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +37,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.drawBehind
@@ -48,13 +53,90 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class Message(val content: String, val isUser: Boolean, val isStreaming: Boolean = false)
+data class Message(val content: String, val isUser: Boolean, val isStreaming: Boolean = false, val mediaIds: List<String> = emptyList())
 
 /** Retains an explicit marker when OCR/PDF extraction exceeds the handoff budget. */
 private fun boundedDocumentContext(raw: String, maxChars: Int): Pair<String, Boolean> {
     if (raw.length <= maxChars) return raw to false
     val notice = "\n[Notice: extracted document text was truncated to $maxChars characters; additional content was omitted.]"
     return raw.take(maxChars) + notice to true
+}
+
+/** Attachment staged as a chip before send; its file already lives in the vault. */
+private data class PendingAttachment(
+    val ref: MediaRef,
+    val extractedText: String?,
+    val status: String
+)
+
+private fun attachmentEmoji(ref: MediaRef): String = when {
+    ref.mimeType.startsWith("image/") -> "🖼️"
+    ref.mimeType == "application/pdf" || ref.displayName.endsWith(".pdf", true) -> "📄"
+    else -> "📎"
+}
+
+private fun isUsableExtractedText(text: String?): Boolean =
+    !text.isNullOrBlank() && !text.startsWith("⚠️") && !text.startsWith("Error") &&
+        !text.startsWith("Could not") && text != "[OCR_NEEDED]"
+
+/**
+ * Extracts (bounded) text from a vault file by media reference — never from a picker
+ * URI. Returns the text (or null when nothing readable was found) and the page count
+ * for PDFs. Must be called off the main thread by the caller or via its IO context.
+ */
+private suspend fun extractVaultText(context: Context, ref: MediaRef, maxChars: Int): Pair<String?, Int> =
+    withContext(Dispatchers.IO) {
+        val file = NovampMediaVault.fileFor(context, ref)
+        val isPdf = ref.mimeType == "application/pdf" || ref.displayName.endsWith(".pdf", true)
+        val pages = if (isPdf) PdfReader.getPageCountFromFile(file) else 0
+        val raw: String? = when {
+            ref.mimeType.startsWith("image/") -> ImageTextReader.extractFromFile(context, file, maxChars)
+            else -> {
+                val extracted = PdfReader.extractFromFile(context, file, ref.mimeType)
+                if (extracted == "[OCR_NEEDED]") PdfReader.extractWithOCRFromFile(file, maxChars = maxChars)
+                else extracted
+            }
+        }
+        if (isUsableExtractedText(raw)) raw to pages else null to pages
+    }
+
+/**
+ * Context entries for [refs] on this turn: fresh attachments use the text extracted at
+ * pick time; older conversation attachments re-read the vault (cached text first, then
+ * a fresh extraction from the persisted file) so follow-up messages stay readable.
+ */
+private suspend fun vaultContextEntries(
+    context: Context,
+    refs: List<MediaRef>,
+    fresh: List<PendingAttachment>,
+    maxCharsPerFile: Int
+): List<Pair<MediaRef, String?>> = withContext(Dispatchers.IO) {
+    refs.map { ref ->
+        val text = fresh.firstOrNull { it.ref.id == ref.id }?.extractedText
+            ?: NovampMediaVault.cachedText(context, ref)
+            ?: extractVaultText(context, ref, maxCharsPerFile).first
+        ref to text
+    }
+}
+
+/** Joins attachment texts under a total character budget, with a truncation notice. */
+private fun buildAttachmentContext(entries: List<Pair<MediaRef, String?>>, budgetChars: Int): String {
+    val usable = entries.filter { isUsableExtractedText(it.second) }
+    if (usable.isEmpty()) return ""
+    return buildString {
+        var remaining = budgetChars
+        var truncated = false
+        for ((ref, text) in usable) {
+            val header = "[Attached file: ${ref.displayName} (media ${ref.id})]\n"
+            if (remaining <= header.length) { truncated = true; break }
+            val slice = text!!.take(remaining - header.length)
+            append(header).append(slice).append("\n\n")
+            remaining -= header.length + slice.length
+            if (slice.length < text.length) truncated = true
+            if (remaining <= 0) { truncated = true; break }
+        }
+        if (truncated) append("[Notice: attachment text was truncated to fit the model context budget.]")
+    }.trim()
 }
 
 class MainActivity : ComponentActivity() {
@@ -88,6 +170,7 @@ class MainActivity : ComponentActivity() {
                 val memInfo = ActivityManager.MemoryInfo()
                 actManager.getMemoryInfo(memInfo)
                 val deviceRam = (memInfo.totalMem / (1024 * 1024 * 1024)).toInt()
+                ModelRuntime.configureForDevice(memInfo.totalMem / (1024 * 1024))
 
                 val llmEngine = remember { LLMEngine(context) }
                 var selectedTier by remember { mutableStateOf(prefs.getString("model_tier", "smart") ?: "smart") }
@@ -253,75 +336,83 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
     var showModelMenu by remember { mutableStateOf(false) }
     var showHostDialog by remember { mutableStateOf(false) }
     var showConnectDialog by remember { mutableStateOf(false) }
-    var remoteHostUrl by remember { mutableStateOf(chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).getString("remote_host_url", "") ?: "") }
-    var remoteHostToken by remember { mutableStateOf(chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).getString("remote_host_token", "") ?: "") }
+    var remoteHostUrl by remember {
+        val stored = chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).getString("remote_host_url", "") ?: ""
+        mutableStateOf(runCatching { NovampHostUrl.normalize(stored) }.getOrDefault(stored))
+    }
+    var remoteHostPin by remember {
+        val pinPrefs = chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE)
+        val storedPin = pinPrefs.getString("remote_host_pin", null) ?: pinPrefs.getString("remote_host_token", "") ?: ""
+        mutableStateOf(runCatching { NovampHostPin.requireValidPin(storedPin) }.getOrDefault(""))
+    }
     var remoteConnected by remember { mutableStateOf(false) }
     val hostStatus by AiHostService.status.collectAsState()
-    var pdfText by remember { mutableStateOf<String?>(null) }
-    var pdfName by remember { mutableStateOf("") }
-    var pendingAttachmentUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingAttachmentName by remember { mutableStateOf("") }
-    val MAX_FILE_SIZE = 10 * 1024 * 1024L // 10MB limit
+    // Staged attachments (chips above the input, cleared on send) and the vault media
+    // that stays attached to this conversation so later turns can re-read it by media id.
+    var pendingAttachments by remember { mutableStateOf<List<PendingAttachment>>(emptyList()) }
+    var conversationAttachments by remember { mutableStateOf<List<MediaRef>>(emptyList()) }
     val isBudget = deviceRam <= 5
     val docCharBudget = if (isBudget) 5000 else 10000
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let {
-            var name = "document"
-            try {
-                val cursor = chatContext.contentResolver.query(uri, null, null, null, null)
-                cursor?.use { if (it.moveToFirst()) { val idx = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (idx >= 0) name = it.getString(idx) } }
-            } catch (_: Exception) {}
-            pdfName = name.substringAfterLast("/").substringAfterLast(":")
-            pendingAttachmentUri = uri
-            pendingAttachmentName = pdfName
-            val mimeType = chatContext.contentResolver.getType(uri) ?: ""
-            if (mimeType.startsWith("image/")) {
-                messages = messages + Message("🖼️ $pdfName attached. Extracting text locally...", isUser = false)
-                scope.launch {
-                    val imageText = ImageTextReader.extract(chatContext, uri, maxChars = docCharBudget + 1)
-                    if (imageText.startsWith("⚠️")) {
-                        pdfText = null
-                        messages = messages.dropLast(1) + Message(imageText, isUser = false)
-                    } else {
-                        val (boundedText, truncated) = boundedDocumentContext(imageText, docCharBudget)
-                        pdfText = boundedText
-                        val notice = if (truncated) " Only the first $docCharBudget characters were handed to the model." else ""
-                        messages = messages.dropLast(1) + Message("🖼️ $pdfName text extracted locally.$notice Ask Master AI to read or explain it.", isUser = false)
-                    }
-                }
-            } else {
-                val extracted = PdfReader.extractFromUri(chatContext, uri)
-                if (extracted == "[OCR_NEEDED]") {
-                    messages = messages + Message("🔍 Scanning with OCR...", isUser = false)
-                    scope.launch {
-                        val ocrText = PdfReader.extractWithOCR(chatContext, uri, maxChars = docCharBudget + 1)
-                        if (ocrText.startsWith("⚠️") || ocrText.startsWith("Error")) {
-                            pdfText = null
-                            messages = messages.dropLast(1) + Message(ocrText, isUser = false)
-                        } else {
-                            val (boundedText, truncated) = boundedDocumentContext(ocrText, docCharBudget)
-                            pdfText = boundedText
-                            val totalPages = try { PdfReader.getPageCount(chatContext, uri) } catch (_: Exception) { 0 }
-                            val pagesRead = minOf(5, totalPages)
-                            val pageMsg = if (totalPages > 5) "$pagesRead of $totalPages pages analyzed (device limit)" else "$totalPages pages analyzed"
-                            val truncationMsg = if (truncated) " Extracted text was capped at $docCharBudget characters; later text was omitted." else ""
-                            messages = messages.dropLast(1) + Message("📄 $pdfName — $pageMsg.$truncationMsg Ask me anything.", isUser = false)
+    // Permanent '+' picker: every pick is copied into the Novamp media vault first
+    // (never kept as an ephemeral picker URI), PDFs are auto-renamed from their first
+    // heading, text is extracted from the vault copy, and a chip is staged for send.
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                for (uri in uris) {
+                    var pickedName = "document"
+                    try {
+                        chatContext.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                if (idx >= 0) pickedName = cursor.getString(idx) ?: pickedName
+                            }
+                        }
+                    } catch (_: Exception) {}
+                    pickedName = pickedName.substringAfterLast("/").substringAfterLast(":").ifBlank { "document" }
+                    val mimeType = chatContext.contentResolver.getType(uri) ?: NovampMediaVault.guessMimeType(pickedName)
+                    val importing = withContext(Dispatchers.IO) {
+                        runCatching {
+                            var ref = NovampMediaVault.importFromUri(chatContext, uri, pickedName, mimeType)
+                            val (rawText, pages) = extractVaultText(chatContext, ref, docCharBudget + 1)
+                            val isPdf = ref.mimeType == "application/pdf" || ref.displayName.endsWith(".pdf", true)
+                            if (isPdf) {
+                                var heading = PdfHeading.firstHeading(rawText?.take(4_000))
+                                if (heading == null) {
+                                    val page1 = PdfReader.firstPageText(chatContext, NovampMediaVault.fileFor(chatContext, ref))
+                                    heading = PdfHeading.firstHeading(page1)
+                                }
+                                if (heading != null) {
+                                    val newName = PdfHeading.sanitizeFileName(heading, ref.originalName, "pdf")
+                                    if (!newName.equals(ref.displayName, ignoreCase = true)) {
+                                        ref = NovampMediaVault.renameStoredFile(chatContext, ref, newName)
+                                    }
+                                }
+                            }
+                            var boundedText: String? = null
+                            var truncated = false
+                            if (rawText != null) {
+                                val bounded = boundedDocumentContext(rawText, docCharBudget)
+                                boundedText = bounded.first
+                                truncated = bounded.second
+                            }
+                            if (boundedText != null) {
+                                ref = NovampMediaVault.updateExtractedText(chatContext, ref, boundedText, pages)
+                            }
+                            val status = when {
+                                boundedText == null -> "No readable text — saved in vault"
+                                truncated -> "Text extracted (truncated for the model)"
+                                else -> "Text extracted"
+                            }
+                            PendingAttachment(ref, boundedText, status)
                         }
                     }
-                } else {
-                    val (boundedText, truncated) = boundedDocumentContext(extracted, docCharBudget)
-                    pdfText = boundedText
-                    val totalPages = try { PdfReader.getPageCount(chatContext, uri) } catch (_: Exception) { 0 }
-                    if (totalPages > 0) {
-                        val truncationMsg = if (truncated) " Text was capped at $docCharBudget characters; later text was omitted." else ""
-                        messages = messages + Message("📄 $pdfName loaded ($totalPages pages).$truncationMsg Ask me anything.", isUser = false)
-                    } else {
-                        val truncationMsg = if (truncated) " Text was capped at $docCharBudget characters; later text was omitted." else ""
-                        messages = messages + Message("📄 $pdfName loaded.$truncationMsg Ask me anything.", isUser = false)
-                    }
+                    importing.fold(
+                        onSuccess = { att -> pendingAttachments = pendingAttachments + att },
+                        onFailure = { error -> Toast.makeText(chatContext, error.message ?: "Could not import that file.", Toast.LENGTH_LONG).show() }
+                    )
                 }
             }
-
         }
     }
 
@@ -331,7 +422,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
             ModalDrawerSheet(modifier = Modifier.width(300.dp), drawerContainerColor = Color(0xFF1A1A2E)) {
                 Spacer(Modifier.height(16.dp).statusBarsPadding())
                 Button(
-                    onClick = { if (!isGenerating) { messages = emptyList(); pdfText = null; pdfName = ""; pendingAttachmentUri = null; pendingAttachmentName = ""; currentConvoId = java.util.UUID.randomUUID().toString(); scope.launch { drawerState.close() } } },
+                    onClick = { if (!isGenerating) { messages = emptyList(); pendingAttachments = emptyList(); conversationAttachments = emptyList(); currentConvoId = java.util.UUID.randomUUID().toString(); scope.launch { drawerState.close() } } },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6C63FF))
@@ -350,7 +441,8 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                 if (!isGenerating) {
                                     currentConvoId = convo.id
                                     messages = convo.messages
-                                    pdfText = null; pdfName = ""
+                                    pendingAttachments = emptyList()
+                                    conversationAttachments = convo.messages.lastOrNull { it.mediaIds.isNotEmpty() }?.mediaIds?.mapNotNull { NovampMediaVault.get(chatContext, it) } ?: emptyList()
                                     scope.launch { drawerState.close() }
                                 }
                             },
@@ -364,7 +456,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                 IconButton(onClick = {
                                     convoDB.delete(convo.id)
                                     savedConvos = convoDB.loadAll()
-                                    if (currentConvoId == convo.id) { messages = emptyList(); pdfText = null; pdfName = ""; currentConvoId = java.util.UUID.randomUUID().toString() }
+                                    if (currentConvoId == convo.id) { messages = emptyList(); pendingAttachments = emptyList(); conversationAttachments = emptyList(); currentConvoId = java.util.UUID.randomUUID().toString() }
                                 }, modifier = Modifier.size(28.dp)) {
                                     Text("✕", fontSize = 12.sp, color = Color.White.copy(alpha = 0.3f))
                                 }
@@ -377,6 +469,8 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                         savedConvos.forEach { convoDB.delete(it.id) }
                         savedConvos = emptyList()
                         messages = emptyList()
+                        pendingAttachments = emptyList()
+                        conversationAttachments = emptyList()
                         currentConvoId = java.util.UUID.randomUUID().toString()
                         scope.launch { drawerState.close() }
                     }, modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -440,26 +534,39 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                         if (showConnectDialog) {
                             AlertDialog(onDismissRequest = { showConnectDialog = false }, title = { Text("Connect to Redmi AI host") },
                                 text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Enter the server address and access token shown on the Redmi phone. Both phones must use the same Wi-Fi network.")
-                                    OutlinedTextField(value = remoteHostUrl, onValueChange = { remoteHostUrl = it }, label = { Text("Host address") }, singleLine = true, placeholder = { Text("http://192.168.1.10:8765") })
-                                    OutlinedTextField(value = remoteHostToken, onValueChange = { remoteHostToken = it }, label = { Text("Access token") }, singleLine = true)
+                                    Text("Enter the server address and the 4-digit PIN shown on the Redmi phone. Both phones must use the same Wi-Fi network.")
+                                    OutlinedTextField(value = remoteHostUrl, onValueChange = { remoteHostUrl = it }, label = { Text("Host address") }, singleLine = true, placeholder = { Text("192.168.1.10:8765") })
+                                    Text("Scheme and port are optional — bare IP:port works; we add http:// and :8765 when missing.", fontSize = 11.sp, color = Color.Gray)
+                                    OutlinedTextField(
+                                        value = remoteHostPin,
+                                        onValueChange = { remoteHostPin = NovampHostPin.sanitizePinInput(it) },
+                                        label = { Text("4-digit host PIN") },
+                                        placeholder = { Text("0000-9999") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                        visualTransformation = PasswordVisualTransformation()
+                                    )
                                 } },
                                 confirmButton = { TextButton(onClick = { scope.launch {
                                     try {
-                                        withContext(Dispatchers.IO) { NovampHttpClient.checkHost(remoteHostUrl, remoteHostToken.trim()) }
-                                        chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().putString("remote_host_url", remoteHostUrl.trim().trimEnd('/')).putString("remote_host_token", remoteHostToken.trim()).apply()
+                                        val normalizedUrl = NovampHostUrl.normalize(remoteHostUrl)
+                                        val normalizedPin = NovampHostPin.requireValidPin(remoteHostPin)
+                                        withContext(Dispatchers.IO) { NovampHttpClient.checkHost(normalizedUrl, normalizedPin) }
+                                        remoteHostUrl = normalizedUrl
+                                        remoteHostPin = normalizedPin
+                                        chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().putString("remote_host_url", normalizedUrl).putString("remote_host_pin", normalizedPin).remove("remote_host_token").apply()
                                         remoteConnected = true; showConnectDialog = false
                                         Toast.makeText(chatContext, "Connected to Novamp host.", Toast.LENGTH_SHORT).show()
                                     } catch (error: Exception) { remoteConnected = false; Toast.makeText(chatContext, error.message ?: "Could not connect", Toast.LENGTH_LONG).show() }
                                 } }) { Text("Test & connect") } },
                                 dismissButton = { TextButton(onClick = {
-                                    remoteConnected = false; remoteHostUrl = ""; remoteHostToken = ""
-                                    chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().remove("remote_host_url").remove("remote_host_token").apply()
+                                    remoteConnected = false; remoteHostUrl = ""; remoteHostPin = ""
+                                    chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().remove("remote_host_url").remove("remote_host_pin").remove("remote_host_token").apply()
                                     showConnectDialog = false
                                 }) { Text("Disconnect") } })
                         }
                         if (showHostDialog) {
-                            val token = remember { getOrCreateHostToken(chatContext) }
+                            val pin = remember { getOrCreateHostPin(chatContext) }
                             val ipAddress = remember { getLocalWifiIpv4(chatContext) }
                             AlertDialog(
                                 onDismissRequest = { showHostDialog = false },
@@ -467,10 +574,11 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                 text = {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("This Redmi phone runs the AI model. A second phone on the same Wi-Fi can connect to it.")
-                                        Text("Server: http://$ipAddress:8765", fontWeight = FontWeight.SemiBold)
+                                        Text(if (ipAddress == "Connect to Wi-Fi") "Server: connect this phone to Wi-Fi first" else "Server: ${NovampHostUrl.displayAddress(ipAddress)}", fontWeight = FontWeight.SemiBold)
+                                        Text("Host PIN: $pin", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                                        Text("On the other phone, tap Connect and enter this 4-digit PIN.")
+                                        Text("Keep this PIN private. Anyone with it and access to your Wi-Fi can use the host — a 4-digit PIN can be guessed, so only pair on trusted Wi-Fi and stop hosting when you are done.")
                                         Text("API path: /v1/chat/completions")
-                                        Text("Access token: $token")
-                                        Text("Keep this token private. Anyone with it and access to your Wi-Fi can use the host.")
                                         Text("Status: ${hostStatusDetail(hostStatus)}", fontWeight = FontWeight.SemiBold)
                                         val failure = hostStatus as? HostStatus.Failed
                                         if (failure != null) Text(failure.message, color = Color(0xFFB3261E), fontSize = 13.sp)
@@ -603,6 +711,18 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                     }
                                 )
                             }
+                            if (msg.mediaIds.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                    msg.mediaIds.forEach { mediaId ->
+                                        val ref = remember(mediaId) { NovampMediaVault.get(chatContext, mediaId) }
+                                        if (ref != null) {
+                                            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF6C63FF).copy(alpha = 0.08f), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6C63FF).copy(alpha = 0.2f))) {
+                                                Text("${attachmentEmoji(ref)} ${ref.displayName}", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             if (!msg.isUser && !msg.isStreaming && msg.content.isNotBlank()) {
                                 // Action buttons (deep links)
                                 val prevUser = messages.lastOrNull { m -> m.isUser && messages.indexOf(m) < messages.indexOf(msg) }?.content.orEmpty()
@@ -623,12 +743,41 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                 }
 
                 Text("Responses are AI-generated and may not always be accurate.", fontSize = 11.sp, color = Color.Gray.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+
+                // Staged attachment chips (before send): tap × to remove. Files already
+                // live in the vault; sending attaches their media ids to the message.
+                if (pendingAttachments.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pendingAttachments.forEach { att ->
+                            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF6C63FF).copy(alpha = 0.08f), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6C63FF).copy(alpha = 0.2f))) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)) {
+                                    Text(attachmentEmoji(att.ref), fontSize = 14.sp)
+                                    Spacer(Modifier.width(6.dp))
+                                    Column {
+                                        Text(att.ref.displayName, fontSize = 12.sp, maxLines = 1)
+                                        Text(
+                                            if (att.ref.renamedFromHeading && att.ref.originalName != att.ref.displayName)
+                                                "Renamed from ${att.ref.originalName} · ${att.status}"
+                                            else att.status,
+                                            fontSize = 10.sp, color = Color.Gray, maxLines = 1
+                                        )
+                                    }
+                                    IconButton(onClick = { pendingAttachments = pendingAttachments.filter { it.ref.id != att.ref.id } }, modifier = Modifier.size(28.dp)) {
+                                        Icon(Icons.Default.Close, "Remove attachment", modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 HorizontalDivider(thickness = 0.5.dp, color = Color.LightGray.copy(alpha = 0.5f))
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).navigationBarsPadding(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (modelTier != "swift") { IconButton(onClick = { filePicker.launch(arrayOf("image/*", "application/pdf", "text/plain", "text/html", "text/csv", "text/markdown", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword")) }) { Icon(Icons.Default.Add, "Attach", tint = Color.Gray) } }
                     OutlinedTextField(
                         value = inputText, onValueChange = { inputText = it },
                         modifier = Modifier.weight(1f),
@@ -637,26 +786,45 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                         colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.LightGray, focusedBorderColor = MaterialTheme.colorScheme.primary)
                     )
                     Spacer(Modifier.width(4.dp))
+                    // Permanent '+' upload button, directly beside Send and always
+                    // visible (local chat and Connect mode, every model tier).
+                    FilledTonalIconButton(
+                        onClick = { filePicker.launch(arrayOf("image/*", "application/pdf", "text/*", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "*/*")) },
+                        shape = CircleShape, modifier = Modifier.size(44.dp)
+                    ) { Icon(Icons.Default.Add, "Attach file", modifier = Modifier.size(20.dp)) }
+                    Spacer(Modifier.width(4.dp))
                     FilledIconButton(
                         onClick = {
                             if (isGenerating) {
                                 currentEngine?.stop()
                                 isGenerating = false
-                            } else if (inputText.isNotBlank()) {
-                                val userMsg = inputText.trim(); inputText = ""
+                            } else if (inputText.isNotBlank() || pendingAttachments.isNotEmpty()) {
+                                val typedMsg = inputText.trim(); inputText = ""
+                                val userMsg = typedMsg.ifBlank { "Please read the attached file(s)." }
+                                val sentAttachments = pendingAttachments
+                                pendingAttachments = emptyList()
                                 keyboardController?.hide()
                                 focusManager.clearFocus()
-                                messages = messages + Message(userMsg, isUser = true)
+                                messages = messages + Message(userMsg, isUser = true, mediaIds = sentAttachments.map { it.ref.id })
                                 isGenerating = true
                                 scope.launch {
+                                    // This turn's context re-reads the vault files by media
+                                    // id (fresh picks use their pick-time extraction; older
+                                    // conversation media re-read cached/extracted vault text),
+                                    // so follow-up turns keep working after picker URIs die.
+                                    val allRefs = (conversationAttachments + sentAttachments.map { it.ref }).distinctBy { it.id }
+                                    conversationAttachments = allRefs
+                                    val contextEntries = vaultContextEntries(chatContext, allRefs, sentAttachments, docCharBudget + 1)
+                                    val attachmentContext = buildAttachmentContext(contextEntries, docCharBudget)
+                                    val hasDocContext = attachmentContext.isNotBlank()
                                     if (AgentRouter.route(userMsg) == NovampAgent.LIBRARY) {
-                                        val attachment = pendingAttachmentUri
-                                        if (attachment == null) {
+                                        val target = sentAttachments.firstOrNull()?.ref ?: allRefs.firstOrNull()
+                                        if (target == null) {
                                             messages = messages + Message("[Library AI] Attach a file in this chat, then ask me to save it to your library.", isUser = false)
                                         } else {
-                                            messages = messages + Message("[Library AI] Saving $pendingAttachmentName to your private library...", isUser = false, isStreaming = true)
+                                            messages = messages + Message("[Library AI] Saving ${target.displayName} to your private library...", isUser = false, isStreaming = true)
                                             val saved = withContext(Dispatchers.IO) {
-                                                LocalLibrary.saveFromUri(chatContext, attachment, pendingAttachmentName)
+                                                LocalLibrary.saveFromUri(chatContext, Uri.fromFile(NovampMediaVault.fileFor(chatContext, target)), target.displayName)
                                             }
                                             messages = messages.dropLast(1) + Message(
                                                 saved.fold(
@@ -666,21 +834,28 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                                 isUser = false
                                             )
                                             if (saved.isSuccess) {
-                                                pendingAttachmentUri = null
-                                                pendingAttachmentName = ""
-                                                pdfText = null
-                                                pdfName = ""
+                                                conversationAttachments = conversationAttachments.filter { it.id != target.id }
                                             }
                                         }
                                         isGenerating = false
-                                    } else if (remoteHostUrl.isNotBlank() && remoteHostToken.isNotBlank()) {
+                                    } else if (remoteHostUrl.isNotBlank() && remoteHostPin.isNotBlank()) {
                                         listState.animateScrollToItem(maxOf(0, messages.size - 1))
                                         messages = messages + Message("Sending to Redmi AI host…", isUser = false, isStreaming = true)
                                         try {
-                                            val remotePrompt = if (pdfText != null) "Context from document '$pdfName':\n${pdfText}\n\nUser question: $userMsg" else userMsg
+                                            // The host caps the user message at 6,000 chars:
+                                            // fit attachment context inside that budget and
+                                            // say so instead of failing with HTTP 413.
+                                            val remotePrompt = if (hasDocContext) {
+                                                val overhead = "Context from attached file(s):\n\n\nUser question: ".length + userMsg.length
+                                                val budget = (5500 - overhead).coerceAtLeast(0)
+                                                val fitted = if (attachmentContext.length > budget)
+                                                    attachmentContext.take(budget) + "\n[Notice: attachment text was truncated to fit the host's 6,000-character limit.]"
+                                                else attachmentContext
+                                                "Context from attached file(s):\n$fitted\n\nUser question: $userMsg"
+                                            } else userMsg
                                             // The agent requested here is sent to the host, which runs its instruction and reports it back.
-                                            val requestedAgent = AgentRouter.route(userMsg, hasDocumentContext = pdfText != null)
-                                            val remote = withContext(Dispatchers.IO) { NovampHttpClient.complete(remoteHostUrl, remoteHostToken, remotePrompt, requestedAgent) }
+                                            val requestedAgent = AgentRouter.route(userMsg, hasDocumentContext = hasDocContext)
+                                            val remote = withContext(Dispatchers.IO) { NovampHttpClient.complete(NovampHostUrl.normalize(remoteHostUrl), NovampHostPin.requireValidPin(remoteHostPin), remotePrompt, requestedAgent) }
                                             val label = remote.executedAgentName?.let { "[$it · Redmi host]" } ?: "[Redmi host]"
                                             messages = messages.dropLast(1) + Message("$label\n${remote.content}", isUser = false)
                                             val title = messages.firstOrNull { it.isUser }?.content?.take(40) ?: "New chat"
@@ -689,50 +864,49 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                         } catch (error: Exception) { messages = messages.dropLast(1) + Message("Could not reach the Redmi AI host: ${error.message ?: "connection failed"}", isUser = false) }
                                         isGenerating = false
                                     } else {
-                                    listState.animateScrollToItem(maxOf(0, messages.size - 1))
-                                    messages = messages + Message("Loading AI...", isUser = false, isStreaming = true)
-                                    val modelPath = llmEngine.getModelPath(modelTier)
-                                    if (modelPath != null) {
-                                        val engine = currentEngine ?: InferenceEngineV2(chatContext, deviceRam)
-                                        currentEngine = engine
-                                        val routedAgent = AgentRouter.route(userMsg, hasDocumentContext = pdfText != null)
-                                        var fullText = "[${routedAgent.displayName}]\n"
-                                        engine.loadModel(modelPath,
-                                            onLoaded = {
-                                                scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("Thinking...", isUser = false, isStreaming = true) }
-                                                val history = messages.filter { !it.isStreaming && it.content != "Loading AI..." && it.content != "Thinking..." }.dropLast(1).map { m ->
-                                                    if (m.isUser) "user" to m.content else "assistant" to m.content
-                                                }
-                                                val promptWithContext = if (pdfText != null) {
-                                                    "Context from document '$pdfName':\n${pdfText!!}\n\n---\nUser question: $userMsg"
-                                                } else { userMsg }
-                                                engine.generate(promptWithContext, history = history, tier = modelTier, installedApps = installedApps, agent = routedAgent,
-                                                    onToken = { token -> fullText += token; scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message(fullText, isUser = false, isStreaming = true); listState.animateScrollToItem(maxOf(0, messages.size - 1)) } },
-                                                    onDone = {
-                                                        scope.launch(Dispatchers.Main) {
-                                                            messages = messages.dropLast(1) + Message(fullText, isUser = false)
-                                                            isGenerating = false
-                                                            // Auto-save conversation
-                                                            val title = messages.firstOrNull { it.isUser }?.content?.take(40) ?: "New chat"
-                                                            convoDB.save(Conversation(currentConvoId, title, messages.filter { !it.isStreaming }, modelTier, System.currentTimeMillis()))
-                                                            savedConvos = convoDB.loadAll()
-                                                        }
-                                                        // engine stays loaded for next message
-                                                    },
-                                                    onError = { err -> scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("Error: $err", isUser = false); isGenerating = false } }
-                                                )
-                                            },
-                                            onError = { err -> scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("⚠️ $err\n\nTry:\n- Close other apps and try again\n- Switch to a smaller model (Smart or Swift)\n- Restart your phone if the issue persists", isUser = false); isGenerating = false } }
-                                        )
-                                    } else {
-                                        messages = messages.dropLast(1) + Message("Model not found. Re-download needed.", isUser = false)
-                                        isGenerating = false
-                                    }
+                                        listState.animateScrollToItem(maxOf(0, messages.size - 1))
+                                        messages = messages + Message("Loading AI...", isUser = false, isStreaming = true)
+                                        val modelPath = llmEngine.getModelPath(modelTier)
+                                        if (modelPath != null) {
+                                            val engine = currentEngine ?: InferenceEngineV2(chatContext, deviceRam)
+                                            currentEngine = engine
+                                            val routedAgent = AgentRouter.route(userMsg, hasDocumentContext = hasDocContext)
+                                            var fullText = "[${routedAgent.displayName}]\n"
+                                            engine.loadModel(modelPath,
+                                                onLoaded = {
+                                                    scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("Thinking...", isUser = false, isStreaming = true) }
+                                                    val history = messages.filter { !it.isStreaming && it.content != "Loading AI..." && it.content != "Thinking..." }.dropLast(1).map { m ->
+                                                        if (m.isUser) "user" to m.content else "assistant" to m.content
+                                                    }
+                                                    val promptWithContext = if (hasDocContext) {
+                                                        "Context from attached file(s):\n$attachmentContext\n\n---\nUser question: $userMsg"
+                                                    } else { userMsg }
+                                                    engine.generate(promptWithContext, history = history, tier = modelTier, installedApps = installedApps, agent = routedAgent,
+                                                        onToken = { token -> fullText += token; scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message(fullText, isUser = false, isStreaming = true); listState.animateScrollToItem(maxOf(0, messages.size - 1)) } },
+                                                        onDone = {
+                                                            scope.launch(Dispatchers.Main) {
+                                                                messages = messages.dropLast(1) + Message(fullText, isUser = false)
+                                                                isGenerating = false
+                                                                // Auto-save conversation (media ids persist with each user message)
+                                                                val title = messages.firstOrNull { it.isUser }?.content?.take(40) ?: "New chat"
+                                                                convoDB.save(Conversation(currentConvoId, title, messages.filter { !it.isStreaming }, modelTier, System.currentTimeMillis()))
+                                                                savedConvos = convoDB.loadAll()
+                                                            }
+                                                        },
+                                                        onError = { err -> scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("Error: $err", isUser = false); isGenerating = false } }
+                                                    )
+                                                },
+                                                onError = { err -> scope.launch(Dispatchers.Main) { messages = messages.dropLast(1) + Message("⚠️ $err\n\nTry:\n- Close other apps and try again\n- Switch to a smaller model (Smart or Swift)\n- Restart your phone if the issue persists", isUser = false); isGenerating = false } }
+                                            )
+                                        } else {
+                                            messages = messages.dropLast(1) + Message("Model not found. Re-download needed.", isUser = false)
+                                            isGenerating = false
+                                        }
                                     }
                                 }
                             }
                         },
-                        enabled = isGenerating || inputText.isNotBlank(),
+                        enabled = isGenerating || inputText.isNotBlank() || pendingAttachments.isNotEmpty(),
                         shape = CircleShape, modifier = Modifier.size(44.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = if (isGenerating) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary

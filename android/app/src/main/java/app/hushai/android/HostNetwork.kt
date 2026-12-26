@@ -4,17 +4,23 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import java.net.InetAddress
 import java.net.NetworkInterface
-import java.security.SecureRandom
 
-fun getOrCreateHostToken(context: Context): String {
+/**
+ * This install's 4-digit host PIN, generated once with [SecureRandom] and kept in
+ * private preferences, so every host start shows the same pairing code until the
+ * app data is cleared. Installs that still hold the old 48-character token under
+ * "host_access_token" are migrated: it is discarded and replaced with a PIN.
+ */
+fun getOrCreateHostPin(context: Context): String {
     val prefs = context.getSharedPreferences("offlineai", Context.MODE_PRIVATE)
-    val existing = prefs.getString("host_access_token", null)
-    if (!existing.isNullOrBlank()) return existing
-    val bytes = ByteArray(24)
-    SecureRandom().nextBytes(bytes)
-    val token = bytes.joinToString("") { "%02x".format(it) }
-    prefs.edit().putString("host_access_token", token).apply()
-    return token
+    val existing = prefs.getString("host_access_pin", null)
+    if (existing != null && NovampHostPin.isValidPin(existing)) return existing
+    val pin = NovampHostPin.generatePin()
+    prefs.edit()
+        .putString("host_access_pin", pin)
+        .remove("host_access_token")
+        .apply()
+    return pin
 }
 
 @Suppress("DEPRECATION")

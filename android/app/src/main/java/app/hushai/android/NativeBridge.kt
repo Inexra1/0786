@@ -12,14 +12,16 @@ import kotlinx.coroutines.flow.SharedFlow
 /**
  * JNI bridge to llama.cpp for on-device inference.
  *
- * The native library holds one process-wide model, so app code must not create its own instance.
- * Use [ModelRuntime], which owns the single NativeBridge and serializes loads and generations.
+ * The native library holds several numbered slots (one llama model/context/sampler per
+ * handle; 0 means "no slot"), but app code must not create its own instance or manage
+ * handles itself. Use [ModelRuntime], which owns the single NativeBridge, tracks slots,
+ * applies the residency policy, and serializes loads, activations, and generations.
  *
  * Usage:
- *   val bridge = NativeBridge()
- *   bridge.loadModel("/path/to/qwen3-1.7b-q4_k_m.gguf", 2048, 4)
- *   bridge.generate(formattedPrompt, 500) { token -> updateUI(token) }
- *   bridge.release()
+ *   val handle = bridge.loadModel("/path/to/qwen3-1.7b-q4_k_m.gguf", 2048, 4) // 0 on failure
+ *   bridge.activateModel(handle)
+ *   bridge.generate(formattedPrompt, 500) // runs on the active slot
+ *   bridge.releaseModel(handle)
  */
 class NativeBridge {
 
@@ -42,14 +44,21 @@ class NativeBridge {
     // --- JNI declarations (must match hush_llama_bridge.cpp exactly) ---
 
     /**
-     * Load a GGUF model from disk.
+     * Load a GGUF model from disk into a new native slot and make it active.
+     * Does NOT unload other slots; eviction is [ModelRuntime]'s policy decision.
      *
      * @param modelPath Absolute path to the .gguf file on device storage
      * @param nCtx      Context window size in tokens (2048 recommended for phone)
      * @param nThreads  Number of CPU threads (4-6 recommended)
-     * @return true if model loaded successfully
+     * @return the new slot handle, or 0 if the model could not be loaded
      */
-    external fun loadModel(modelPath: String, nCtx: Int, nThreads: Int): Boolean
+    external fun loadModel(modelPath: String, nCtx: Int, nThreads: Int): Int
+
+    /** Makes the slot [handle] the active one generations run on. False when no such slot. */
+    external fun activateModel(handle: Int): Boolean
+
+    /** The active slot handle, or 0 when no slot is active. */
+    external fun getActiveHandle(): Int
 
     /**
      * Generate text from a formatted prompt.
@@ -71,13 +80,19 @@ class NativeBridge {
     /** Request generation to stop. Safe to call from any thread. */
     external fun stopGeneration()
 
-    /** Release all native resources. Call when switching models or destroying activity. */
+    /** Release the single slot [handle] (no-op/false if unknown). Other slots are kept. */
+    external fun releaseModel(handle: Int): Boolean
+
+    /** Release every slot and free the native backend. Only ModelRuntime calls this. */
     external fun release()
 
-    /** Check if a model is currently loaded and ready. */
+    /** Check if the ACTIVE slot is currently loaded and ready. */
     external fun isModelLoaded(): Boolean
 
-    /** Get model description string (for debug/UI). */
+    /** Check if slot [handle] is currently loaded and ready. */
+    external fun isSlotLoaded(handle: Int): Boolean
+
+    /** Get model description string for the active slot (for debug/UI). */
     external fun getModelInfo(): String
 
     // --- Callback from native code (called during generate()) ---
@@ -127,7 +142,7 @@ class InferenceEngineV2(private val appContext: android.content.Context, private
 
         CoroutineScope(Dispatchers.IO.limitedParallelism(1)).launch {
             val result = try {
-                ModelRuntime.load(path, nCtx, nThreads, ModelOwner.LOCAL_CHAT)
+                ModelRuntime.load(path, nCtx, nThreads, ModelOwner.LOCAL_CHAT, catalog = ModelCatalog.byPath(path))
             } catch (e: Exception) {
                 Log.e("InferenceV2", "Load failed", e)
                 Result.failure<Unit>(e)

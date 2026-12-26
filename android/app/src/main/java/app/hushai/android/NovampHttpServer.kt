@@ -20,7 +20,7 @@ data class HostRequest(
  * so a client can never label a reply with a specialist that did not execute.
  */
 class NovampHttpServer(
-    private val accessToken: String,
+    private val hostPin: String,
     private val modelTier: String,
     private val answer: suspend (HostRequest) -> String
 ) : NanoHTTPD(BIND_ADDRESS, PORT) {
@@ -37,10 +37,12 @@ class NovampHttpServer(
     }
 
     override fun serve(session: IHTTPSession): Response {
-        val expected = "Bearer $accessToken".toByteArray(Charsets.UTF_8)
+        // Constant-time comparison: the presented PIN must not leak how many
+        // leading characters matched. Kept from the long-token design.
+        val expected = "Bearer $hostPin".toByteArray(Charsets.UTF_8)
         val presented = session.headers["authorization"].orEmpty().toByteArray(Charsets.UTF_8)
         if (!MessageDigest.isEqual(expected, presented)) {
-            return json(Response.Status.UNAUTHORIZED, "A valid Novamp host token is required")
+            return json(Response.Status.UNAUTHORIZED, "A valid Novamp host PIN is required")
         }
         if (session.method == Method.GET && session.uri == "/health") {
             return newFixedLengthResponse(Response.Status.OK, "application/json", JSONObject()
