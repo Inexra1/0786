@@ -28,23 +28,21 @@ data class ModelInfo(
     val sha256: String? = null
 )
 
-val MODELS = mapOf(
-    "swift" to ModelInfo(
-        "swift", "Swift",
-        "https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen_Qwen3-0.6B-Q4_K_M.gguf",
-        "qwen3-0.6b-q4.gguf", 484
-    ),
-    "smart" to ModelInfo(
-        "smart", "Smart",
-        "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf",
-        "qwen3-1.7b-q4.gguf", 1280
-    ),
-    "genius" to ModelInfo(
-        "genius", "Genius",
-        "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
-        "qwen3-4b-q4.gguf", 2500
+/**
+ * In-app downloadable models, derived from [ModelCatalog] so the download metadata and the
+ * residency catalog can never drift apart. Experimental catalog entries are excluded:
+ * [ModelCatalog.downloadable] only contains models the downloader may actually fetch.
+ */
+val MODELS = ModelCatalog.downloadable.associate { entry ->
+    entry.id to ModelInfo(
+        id = entry.id,
+        // Short UI name kept stable ("Swift"/"Smart"/"Genius"); full label lives in the catalog.
+        name = when (entry.id) { "swift" -> "Swift"; "smart" -> "Smart"; "genius" -> "Genius"; else -> entry.label },
+        url = entry.downloadUrl,
+        fileName = entry.filename,
+        sizeMB = entry.sizeMB
     )
-)
+}
 
 sealed class DownloadState {
     object Idle : DownloadState()

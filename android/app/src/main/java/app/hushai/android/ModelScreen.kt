@@ -178,6 +178,7 @@ fun ModelSelectionScreen(deviceRam: Int, onModelSelected: (String) -> Unit, isSe
                             InfoChip(if (tier.sizeMB >= 1000) "${tier.sizeMB/1000} GB" else "${tier.sizeMB} MB")
                             InfoChip("${tier.minRamGB} GB+ RAM")
                             InfoChip(tier.speed)
+                            ModelCatalog.byId(tier.id)?.let { InfoChip("${it.tier} · ~${it.estimatedMb} MB resident") }
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(tier.bestFor, color = Color.White.copy(alpha = if (isAvailable) 0.4f else 0.2f), fontSize = 12.sp)
@@ -197,6 +198,33 @@ fun ModelSelectionScreen(deviceRam: Int, onModelSelected: (String) -> Unit, isSe
                         }
                 }
             }
+            }
+
+            // Experimental catalog entries are shown for transparency only: they are
+            // not downloadable or selectable in-app yet (no native vision support),
+            // but the catalog/residency policy already accounts for their footprint.
+            val experimentalModels = ModelCatalog.all.filter { it.experimental }
+            if (experimentalModels.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Text("Experimental models — coming later", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f))
+                Spacer(Modifier.height(6.dp))
+                experimentalModels.forEach { entry ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.White.copy(alpha = 0.03f),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(entry.label, fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f))
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${entry.tier} · ~${entry.estimatedMb} MB resident · not downloadable in-app yet" +
+                                    (entry.projectorFileName?.let { " · needs $it projector" } ?: ""),
+                                fontSize = 11.sp, color = Color.White.copy(alpha = 0.4f)
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(20.dp))

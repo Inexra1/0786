@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
@@ -99,7 +100,13 @@ class AiHostService : Service() {
             _status.value = HostStatus.Loading(model.name)
             updateNotification("Loading ${model.name} model…")
             val threads = maxOf(2, minOf(4, Runtime.getRuntime().availableProcessors() / 2))
-            ModelRuntime.load(modelFile.absolutePath, HOST_CONTEXT_TOKENS, threads, ModelOwner.WIFI_HOST)
+            // Size the residency budget from this device's real RAM before pinning,
+            // so a HEAVY model that cannot fit alone is rejected with a clear reason
+            // instead of failing dirty inside the native loader.
+            val memoryInfo = android.app.ActivityManager.MemoryInfo()
+            (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
+            ModelRuntime.configureForDevice(memoryInfo.totalMem / (1024 * 1024))
+            ModelRuntime.load(modelFile.absolutePath, HOST_CONTEXT_TOKENS, threads, ModelOwner.WIFI_HOST, catalog = ModelCatalog.byId(tier))
                 .getOrElse { throw HostFailure("${model.name} failed to load: ${it.message ?: "unknown error"}") }
 
             val token = getOrCreateHostToken(this@AiHostService)
