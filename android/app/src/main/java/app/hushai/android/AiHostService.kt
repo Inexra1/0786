@@ -41,7 +41,7 @@ private class HostFailure(message: String) : Exception(message)
 /**
  * Keeps the Redmi acting as a local-only AI inference host while its foreground notification is
  * visible. The HTTP listener is bound to the device's Wi-Fi interface; clients must present the
- * per-install bearer token. The model is loaded through [ModelRuntime], pinned for the host's
+ * per-install 4-digit PIN. The model is loaded through [ModelRuntime], pinned for the host's
  * lifetime, and released when the host stops.
  */
 class AiHostService : Service() {
@@ -109,8 +109,8 @@ class AiHostService : Service() {
             ModelRuntime.load(modelFile.absolutePath, HOST_CONTEXT_TOKENS, threads, ModelOwner.WIFI_HOST, catalog = ModelCatalog.byId(tier))
                 .getOrElse { throw HostFailure("${model.name} failed to load: ${it.message ?: "unknown error"}") }
 
-            val token = getOrCreateHostToken(this@AiHostService)
-            val server = NovampHttpServer(token, tier) { request ->
+            val pin = getOrCreateHostPin(this@AiHostService)
+            val server = NovampHttpServer(pin, tier) { request ->
                 val raw = ModelRuntime.generate(
                     formattedPrompt = buildHostPrompt(request.agent, request.history, request.userMessage),
                     maxTokens = HOST_MAX_TOKENS,
@@ -127,11 +127,11 @@ class AiHostService : Service() {
             httpServer = server
 
             // Readiness is proven by an authenticated request through the real listener.
-            NovampHttpClient.checkHost("http://127.0.0.1:${NovampHttpServer.PORT}", token)
+            NovampHttpClient.checkHost("http://127.0.0.1:${NovampHttpServer.PORT}", pin)
 
             val address = "$ip:${NovampHttpServer.PORT}"
             _status.value = HostStatus.Ready(address)
-            updateNotification("Ready at $address")
+            updateNotification("Ready at $address — PIN $pin")
         } catch (error: HostFailure) {
             failHost(error.message ?: "The host could not start.")
         } catch (error: CancellationException) {

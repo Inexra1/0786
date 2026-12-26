@@ -79,9 +79,8 @@ object NovampHostUrl {
 
 /** Client for a Novamp host running on another phone on the same trusted Wi-Fi. */
 object NovampHttpClient {
-    fun checkHost(baseUrl: String, token: String): String {
-        require(token.isNotBlank()) { "Enter the access token displayed by the Redmi host." }
-        val connection = open(NovampHostUrl.endpoint(baseUrl, "/health"), token)
+    fun checkHost(baseUrl: String, pin: String): String {
+        val connection = open(NovampHostUrl.endpoint(baseUrl, "/health"), NovampHostPin.requireValidPin(pin))
         try {
             connection.requestMethod = "GET"
             connection.connectTimeout = 5000
@@ -98,8 +97,8 @@ object NovampHttpClient {
      * Sends [prompt] and asks the host to run [agent]. The returned [RemoteReply.executedAgentName]
      * comes from the host's response, i.e. the agent that really ran, not the one requested.
      */
-    fun complete(baseUrl: String, token: String, prompt: String, agent: NovampAgent): RemoteReply {
-        val connection = open(NovampHostUrl.endpoint(baseUrl, "/v1/chat/completions"), token)
+    fun complete(baseUrl: String, pin: String, prompt: String, agent: NovampAgent): RemoteReply {
+        val connection = open(NovampHostUrl.endpoint(baseUrl, "/v1/chat/completions"), NovampHostPin.requireValidPin(pin))
         try {
             connection.requestMethod = "POST"
             connection.doOutput = true
@@ -124,7 +123,7 @@ object NovampHttpClient {
         } finally { connection.disconnect() }
     }
 
-    private fun open(url: String, token: String?): HttpURLConnection {
+    private fun open(url: String, pin: String?): HttpURLConnection {
         // Last line of defense: callers pass a normalized endpoint, but re-validate so a
         // future caller can never reintroduce a scheme-less URL here ("no protocol").
         val parsed = try {
@@ -134,7 +133,7 @@ object NovampHttpClient {
         }
         require(parsed.protocol == "http" && parsed.port == NovampHttpServer.PORT) { "Use the local Novamp host address, for example http://192.168.1.10:${NovampHttpServer.PORT}" }
         return (parsed.openConnection() as HttpURLConnection).apply {
-            if (token != null) setRequestProperty("Authorization", "Bearer $token")
+            if (pin != null) setRequestProperty("Authorization", "Bearer $pin")
             useCaches = false
         }
     }

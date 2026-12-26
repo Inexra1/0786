@@ -37,6 +37,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.drawBehind
@@ -337,7 +340,11 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
         val stored = chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).getString("remote_host_url", "") ?: ""
         mutableStateOf(runCatching { NovampHostUrl.normalize(stored) }.getOrDefault(stored))
     }
-    var remoteHostToken by remember { mutableStateOf(chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).getString("remote_host_token", "") ?: "") }
+    var remoteHostPin by remember {
+        val pinPrefs = chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE)
+        val storedPin = pinPrefs.getString("remote_host_pin", null) ?: pinPrefs.getString("remote_host_token", "") ?: ""
+        mutableStateOf(runCatching { NovampHostPin.requireValidPin(storedPin) }.getOrDefault(""))
+    }
     var remoteConnected by remember { mutableStateOf(false) }
     val hostStatus by AiHostService.status.collectAsState()
     // Staged attachments (chips above the input, cleared on send) and the vault media
@@ -527,29 +534,39 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                         if (showConnectDialog) {
                             AlertDialog(onDismissRequest = { showConnectDialog = false }, title = { Text("Connect to Redmi AI host") },
                                 text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Enter the server address and access token shown on the Redmi phone. Both phones must use the same Wi-Fi network.")
+                                    Text("Enter the server address and the 4-digit PIN shown on the Redmi phone. Both phones must use the same Wi-Fi network.")
                                     OutlinedTextField(value = remoteHostUrl, onValueChange = { remoteHostUrl = it }, label = { Text("Host address") }, singleLine = true, placeholder = { Text("192.168.1.10:8765") })
                                     Text("Scheme and port are optional — bare IP:port works; we add http:// and :8765 when missing.", fontSize = 11.sp, color = Color.Gray)
-                                    OutlinedTextField(value = remoteHostToken, onValueChange = { remoteHostToken = it }, label = { Text("Access token") }, singleLine = true)
+                                    OutlinedTextField(
+                                        value = remoteHostPin,
+                                        onValueChange = { remoteHostPin = NovampHostPin.sanitizePinInput(it) },
+                                        label = { Text("4-digit host PIN") },
+                                        placeholder = { Text("0000-9999") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                        visualTransformation = PasswordVisualTransformation()
+                                    )
                                 } },
                                 confirmButton = { TextButton(onClick = { scope.launch {
                                     try {
                                         val normalizedUrl = NovampHostUrl.normalize(remoteHostUrl)
-                                        withContext(Dispatchers.IO) { NovampHttpClient.checkHost(normalizedUrl, remoteHostToken.trim()) }
+                                        val normalizedPin = NovampHostPin.requireValidPin(remoteHostPin)
+                                        withContext(Dispatchers.IO) { NovampHttpClient.checkHost(normalizedUrl, normalizedPin) }
                                         remoteHostUrl = normalizedUrl
-                                        chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().putString("remote_host_url", normalizedUrl).putString("remote_host_token", remoteHostToken.trim()).apply()
+                                        remoteHostPin = normalizedPin
+                                        chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().putString("remote_host_url", normalizedUrl).putString("remote_host_pin", normalizedPin).remove("remote_host_token").apply()
                                         remoteConnected = true; showConnectDialog = false
                                         Toast.makeText(chatContext, "Connected to Novamp host.", Toast.LENGTH_SHORT).show()
                                     } catch (error: Exception) { remoteConnected = false; Toast.makeText(chatContext, error.message ?: "Could not connect", Toast.LENGTH_LONG).show() }
                                 } }) { Text("Test & connect") } },
                                 dismissButton = { TextButton(onClick = {
-                                    remoteConnected = false; remoteHostUrl = ""; remoteHostToken = ""
-                                    chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().remove("remote_host_url").remove("remote_host_token").apply()
+                                    remoteConnected = false; remoteHostUrl = ""; remoteHostPin = ""
+                                    chatContext.getSharedPreferences("offlineai", Context.MODE_PRIVATE).edit().remove("remote_host_url").remove("remote_host_pin").remove("remote_host_token").apply()
                                     showConnectDialog = false
                                 }) { Text("Disconnect") } })
                         }
                         if (showHostDialog) {
-                            val token = remember { getOrCreateHostToken(chatContext) }
+                            val pin = remember { getOrCreateHostPin(chatContext) }
                             val ipAddress = remember { getLocalWifiIpv4(chatContext) }
                             AlertDialog(
                                 onDismissRequest = { showHostDialog = false },
@@ -558,9 +575,10 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("This Redmi phone runs the AI model. A second phone on the same Wi-Fi can connect to it.")
                                         Text(if (ipAddress == "Connect to Wi-Fi") "Server: connect this phone to Wi-Fi first" else "Server: ${NovampHostUrl.displayAddress(ipAddress)}", fontWeight = FontWeight.SemiBold)
+                                        Text("Host PIN: $pin", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                                        Text("On the other phone, tap Connect and enter this 4-digit PIN.")
+                                        Text("Keep this PIN private. Anyone with it and access to your Wi-Fi can use the host — a 4-digit PIN can be guessed, so only pair on trusted Wi-Fi and stop hosting when you are done.")
                                         Text("API path: /v1/chat/completions")
-                                        Text("Access token: $token")
-                                        Text("Keep this token private. Anyone with it and access to your Wi-Fi can use the host.")
                                         Text("Status: ${hostStatusDetail(hostStatus)}", fontWeight = FontWeight.SemiBold)
                                         val failure = hostStatus as? HostStatus.Failed
                                         if (failure != null) Text(failure.message, color = Color(0xFFB3261E), fontSize = 13.sp)
@@ -820,7 +838,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                             }
                                         }
                                         isGenerating = false
-                                    } else if (remoteHostUrl.isNotBlank() && remoteHostToken.isNotBlank()) {
+                                    } else if (remoteHostUrl.isNotBlank() && remoteHostPin.isNotBlank()) {
                                         listState.animateScrollToItem(maxOf(0, messages.size - 1))
                                         messages = messages + Message("Sending to Redmi AI host…", isUser = false, isStreaming = true)
                                         try {
@@ -837,7 +855,7 @@ fun ChatScreen(llmEngine: LLMEngine, modelTier: String = "smart", deviceRam: Int
                                             } else userMsg
                                             // The agent requested here is sent to the host, which runs its instruction and reports it back.
                                             val requestedAgent = AgentRouter.route(userMsg, hasDocumentContext = hasDocContext)
-                                            val remote = withContext(Dispatchers.IO) { NovampHttpClient.complete(NovampHostUrl.normalize(remoteHostUrl), remoteHostToken.trim(), remotePrompt, requestedAgent) }
+                                            val remote = withContext(Dispatchers.IO) { NovampHttpClient.complete(NovampHostUrl.normalize(remoteHostUrl), NovampHostPin.requireValidPin(remoteHostPin), remotePrompt, requestedAgent) }
                                             val label = remote.executedAgentName?.let { "[$it · Redmi host]" } ?: "[Redmi host]"
                                             messages = messages.dropLast(1) + Message("$label\n${remote.content}", isUser = false)
                                             val title = messages.firstOrNull { it.isUser }?.content?.take(40) ?: "New chat"

@@ -34,7 +34,7 @@ The host screen shows only what the service has actually reached:
 
 - Health check: `GET /health`
 - Chat: `POST /v1/chat/completions`
-- Authentication: `Authorization: Bearer <host token>` (compared in constant time)
+- Authentication: `Authorization: Bearer <4-digit host PIN>` — a zero-padded numeric PIN (`0000`–`9999`) generated once per install with `SecureRandom`, shown on the host phone, and entered on the client's numeric Connect field (digits only, max 4, trimmed before use). The PIN is compared in constant time (`MessageDigest.isEqual`). The previous 48-character access tokens are no longer accepted; installs migrate to a PIN automatically.
 - Chat body accepts either `{"prompt":"..."}` or an OpenAI-style `{"messages":[{"role":"user","content":"..."}]}`. Only user and assistant turns are used; client-supplied system messages are ignored.
 - Optional `"novamp_agent"` field: one of `master`, `reasoning`, `vision`, `library`, `language`, `voice`. Unknown or missing values run as `master`.
 - Response: the standard `choices[0].message.content` plus a `novamp` object:
@@ -51,7 +51,7 @@ The host screen shows only what the service has actually reached:
 
 - No cloud inference endpoint.
 - No remote file-system, shell, or arbitrary command endpoint.
-- Token is generated per installation and must be shared intentionally with the client.
+- The 4-digit PIN is generated per installation and must be shared intentionally with the client. With only 10,000 possible PINs it can be guessed by brute force on the LAN, so treat it as a trusted-home-Wi-Fi pairing convenience only: never expose port 8765 to untrusted networks or the internet, and stop hosting when you are done.
 - Use only on a trusted private Wi-Fi network. The initial HTTP transport is not encrypted; do not expose the port to the public internet or use it on untrusted networks.
 - At most one HEAVY model is resident on the host, and LIGHT models only within the RAM budget/slot limits described above. The host's pinned model cannot be swapped by local chat while hosting.
 - Downloads go to a `.part` temp file and are renamed only after the full size is received. Cancel or failure deletes the temp file. The optional SHA-256 check warns on mismatch but keeps the file, so custom GGUF builds remain usable for personal testing.
@@ -59,7 +59,7 @@ The host screen shows only what the service has actually reached:
 ## Remaining work
 
 1. Add a client connection screen and HTTP client in the same APK.
-2. Add a pairing flow so the host address and token can be transferred safely.
+2. Add a pairing flow so the host address and PIN can be transferred safely (today the PIN is read from the host screen and typed into the Connect screen).
 3. Verify foreground-service behavior and inference on Android 10 / Snapdragon 636.
 4. Measure memory, heat, battery use and response speed on the actual Redmi.
 5. Add streaming only after basic request/response is stable.
