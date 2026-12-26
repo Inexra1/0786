@@ -4,6 +4,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** A host reply. [executedAgentName] is null when the host did not report which agent ran. */
+data class RemoteReply(val content: String, val executedAgentName: String?)
+
 /** Client for a Novamp host running on another phone on the same trusted Wi-Fi. */
 object NovampHttpClient {
     fun checkHost(baseUrl: String, token: String): String {
@@ -21,7 +24,11 @@ object NovampHttpClient {
         } finally { connection.disconnect() }
     }
 
-    fun complete(baseUrl: String, token: String, prompt: String): String {
+    /**
+     * Sends [prompt] and asks the host to run [agent]. The returned [RemoteReply.executedAgentName]
+     * comes from the host's response, i.e. the agent that really ran, not the one requested.
+     */
+    fun complete(baseUrl: String, token: String, prompt: String, agent: NovampAgent): RemoteReply {
         val connection = open(baseUrl.trimEnd('/') + "/v1/chat/completions", token)
         try {
             connection.requestMethod = "POST"
@@ -29,7 +36,7 @@ object NovampHttpClient {
             connection.connectTimeout = 15000
             connection.readTimeout = 180000
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            val body = JSONObject().put("prompt", prompt).toString()
+            val body = JSONObject().put("prompt", prompt).put("novamp_agent", agent.wireId).toString()
             connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(body) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -38,7 +45,12 @@ object NovampHttpClient {
                 val detail = try { JSONObject(response).optString("error", response) } catch (_: Exception) { response }
                 throw IllegalStateException("Host error ($code): $detail")
             }
-            return JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").ifBlank { "The host returned an empty response." }
+            val json = JSONObject(response)
+            val content = json.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                .ifBlank { "The host returned an empty response." }
+            // Older hosts omit this field; the client then shows no specialist name at all.
+            val executed = json.optJSONObject("novamp")?.optString("agent_name").orEmpty()
+            return RemoteReply(content, executed.ifBlank { null })
         } finally { connection.disconnect() }
     }
 

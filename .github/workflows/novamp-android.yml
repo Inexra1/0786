@@ -69,6 +69,23 @@ jobs:
           cp "$APK" novamp-artifacts/novamp-debug.apk
           ls -lh novamp-artifacts/novamp-debug.apk
 
+      - name: Verify APK is installable (not test-only)
+        if: success()
+        working-directory: android
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: |
+          APK="$(find "$GITHUB_WORKSPACE/android/app/build" -type f -name '*.apk' -print -quit)"
+          AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          echo "APK: $APK"
+          echo "Checking merged manifest for android:testOnly=\"true\" ..."
+          "$AAPT2" dump badging "$APK" 2>/dev/null | sed -n '1,5p' || true
+          if "$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml 2>/dev/null | grep -q 'testOnly="true"'; then
+            echo "::error::Merged manifest declares android:testOnly=\"true\". This APK is rejected as test-only on Android 10 unless installed with 'adb install -t'."
+            exit 1
+          fi
+          echo "OK: APK is not test-only and installs directly on Android 10 without 'adb install -t'."
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,8 @@
+# Large binaries must never be committed to this repository.
+# Model weights, APKs, and app bundles belong in release storage, not Git.
+*.gguf
+*.apk
+*.apkm
+*.aab
+# In-flight download files
+*.part
