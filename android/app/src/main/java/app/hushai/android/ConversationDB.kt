@@ -27,6 +27,11 @@ class ConversationDB(context: Context) {
                     put(JSONObject().apply {
                         put("content", msg.content)
                         put("isUser", msg.isUser)
+                        // Vault references only (never picker URIs): later turns re-read
+                        // the persisted files by these ids. Absent on pre-vault saves.
+                        if (msg.mediaIds.isNotEmpty()) {
+                            put("mediaIds", JSONArray().apply { msg.mediaIds.forEach { put(it) } })
+                        }
                     })
                 }
             })
@@ -41,7 +46,10 @@ class ConversationDB(context: Context) {
                 val msgs = json.getJSONArray("messages")
                 val messages = (0 until msgs.length()).map { i ->
                     val m = msgs.getJSONObject(i)
-                    Message(m.getString("content"), m.getBoolean("isUser"))
+                    val mediaIds = m.optJSONArray("mediaIds")?.let { arr ->
+                        (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+                    } ?: emptyList()
+                    Message(m.getString("content"), m.getBoolean("isUser"), mediaIds = mediaIds)
                 }
                 Conversation(
                     id = json.getString("id"),
