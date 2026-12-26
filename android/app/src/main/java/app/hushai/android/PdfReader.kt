@@ -5,15 +5,15 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.pdf.PdfRenderer.Page
 import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -36,15 +36,38 @@ object PdfReader {
         val name = uri.lastPathSegment ?: ""
         Log.d("PdfReader", "File: $name, MIME: $mimeType")
         return when {
-            mimeType.contains("wordprocessingml") || mimeType.contains("msword") || name.endsWith(".docx", true) || name.endsWith(".doc", true) -> extractDocx(context, uri)
-            mimeType.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".csv", true) || name.endsWith(".md", true) -> extractPlainText(context, uri)
+            mimeType.contains("wordprocessingml") || mimeType.contains("msword") || name.endsWith(".docx", true) || name.endsWith(".doc", true) ->
+                extractDocx(context, uri)
+            mimeType.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".csv", true) || name.endsWith(".md", true) ->
+                extractPlainText(context, uri)
             else -> extractText(context, uri) // PDF fallback
         }
     }
 
+    /**
+     * File-based twin of [extractFromUri] for app-owned vault files
+     * (see NovampMediaVault). Same dispatch, but reads the file directly
+     * instead of going through a (possibly revoked) picker URI.
+     */
+    fun extractFromFile(context: Context, file: File, mimeType: String = ""): String {
+        val name = file.name
+        Log.d("PdfReader", "File: $name, MIME: $mimeType")
+        return when {
+            mimeType.contains("wordprocessingml") || mimeType.contains("msword") || name.endsWith(".docx", true) || name.endsWith(".doc", true) ->
+                extractDocxFromStream(FileInputStream(file))
+            mimeType.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".csv", true) || name.endsWith(".md", true) || name.endsWith(".html", true) ->
+                extractPlainTextFromStream(FileInputStream(file))
+            else -> extractTextFromBytes(file.readBytes()) // PDF fallback
+        }
+    }
+
     private fun extractDocx(context: Context, uri: Uri): String {
+        val inputStream = context.contentResolver.openInputStream(uri) ?: return "Could not open file"
+        return extractDocxFromStream(inputStream)
+    }
+
+    private fun extractDocxFromStream(inputStream: InputStream): String {
         return try {
-            val inputStream = context.contentResolver.openInputStream(uri) ?: return "Could not open file"
             val zipStream = java.util.zip.ZipInputStream(inputStream)
             val result = StringBuilder()
             var entry = zipStream.nextEntry
@@ -71,11 +94,13 @@ object PdfReader {
     }
 
     private fun extractPlainText(context: Context, uri: Uri): String {
+        val inputStream = context.contentResolver.openInputStream(uri) ?: return "Could not open file"
+        return extractPlainTextFromStream(inputStream)
+    }
+
+    private fun extractPlainTextFromStream(inputStream: InputStream): String {
         return try {
-            val inputStream = context.contentResolver.openInputStream(uri) ?: return "Could not open file"
-            val text = inputStream.bufferedReader().readText()
-            inputStream.close()
-            text
+            inputStream.bufferedReader().use { it.readText() }
         } catch (e: Exception) {
             "Error reading file: ${e.message}"
         }
@@ -93,48 +118,64 @@ object PdfReader {
      */
     fun extractText(context: Context, uri: Uri): String {
         return try {
-            val inputStream = context.contentResolver.openInputStream(uri)
-            val bytes = inputStream?.readBytes() ?: return "Could not read file"
-            inputStream.close()
-
-            // Simple text extraction from PDF bytes
-            // PDFs store text in various ways — this catches the most common
-            val text = String(bytes, Charsets.ISO_8859_1)
-            val extracted = StringBuilder()
-
-            // Extract text between BT (begin text) and ET (end text) markers
-            val btPattern = Regex("""\(([^)]*)\)""")
-            val matches = btPattern.findAll(text)
-            for (match in matches) {
-                val chunk = match.groupValues[1]
-                // Filter out binary garbage — only keep printable text
-                val clean = chunk.filter { it.isLetterOrDigit() || it.isWhitespace() || it in ".,;:!?'-\"@#\$%&*()[]{}/<>+=_" }
-                if (clean.length > 2) {
-                    extracted.append(clean).append(" ")
-                }
-            }
-
-            val result = extracted.toString().trim()
-            // Check for garbage — count printable vs non-printable
-            val printableRatio = if (result.isNotEmpty()) result.count { it.isLetterOrDigit() || it.isWhitespace() || it in ".,;:!?'-\"@#\$%&*()" }.toFloat() / result.length else 0f
-            val avgWordLen = if (result.contains(" ")) result.split(" ").filter { it.isNotEmpty() }.map { it.length }.average() else 0.0
-            if (result.length < 50 || printableRatio < 0.85f || avgWordLen > 15 || avgWordLen < 2.0) {
-                "[OCR_NEEDED]"  // Signal to try OCR
-            } else {
-                // Clean up: remove duplicate spaces, PDF artifacts, short garbage fragments
-                result.replace(Regex("""\s{2,}"""), " ")
-                    .replace(Regex("""[\x00-\x1F]"""), "")
-                    .trim()
-            }
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?.let { extractTextFromBytes(it) }
+                ?: "Could not read file"
         } catch (e: Exception) {
             Log.e("PdfReader", "Error reading PDF", e)
             "Error reading PDF: ${e.message}"
         }
     }
 
+    /**
+     * The raw byte-stream text heuristic behind [extractText], kept separate so
+     * vault files can reuse it. Returns "[OCR_NEEDED]" when the result looks like
+     * garbage/binary rather than selectable text.
+     */
+    fun extractTextFromBytes(bytes: ByteArray): String {
+        // PDFs store text in various ways — this catches the most common
+        val text = String(bytes, Charsets.ISO_8859_1)
+        val extracted = StringBuilder()
+
+        // Extract text between BT (begin text) and ET (end text) markers
+        val btPattern = Regex("""\(([^)]*)\)""")
+        val matches = btPattern.findAll(text)
+        for (match in matches) {
+            val chunk = match.groupValues[1]
+            // Filter out binary garbage — only keep printable text
+            val clean = chunk.filter { it.isLetterOrDigit() || it.isWhitespace() || it in ".,;:!?'-\"@#\$%&*()[]{}/<>+=_" }
+            if (clean.length > 2) {
+                extracted.append(clean).append(" ")
+            }
+        }
+
+        val result = extracted.toString().trim()
+        // Check for garbage — count printable vs non-printable
+        val printableRatio = if (result.isNotEmpty()) result.count { it.isLetterOrDigit() || it.isWhitespace() || it in ".,;:!?'-\"@#\$%&*()" }.toFloat() / result.length else 0f
+        val avgWordLen = if (result.contains(" ")) result.split(" ").filter { it.isNotEmpty() }.map { it.length }.average() else 0.0
+        return if (result.length < 50 || printableRatio < 0.85f || avgWordLen > 15 || avgWordLen < 2.0) {
+            "[OCR_NEEDED]"  // Signal to try OCR
+        } else {
+            // Clean up: remove duplicate spaces, PDF artifacts, short garbage fragments
+            result.replace(Regex("""\s{2,}"""), " ")
+                .replace(Regex("""[\x00-\x1F]"""), "")
+                .trim()
+        }
+    }
+
     suspend fun extractWithOCR(context: Context, uri: Uri, maxPages: Int = 10, maxChars: Int = 10000): String {
+        val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return "Could not open PDF"
+        return extractWithOCRFromPfd(pfd, maxPages, maxChars)
+    }
+
+    /** File-based twin of [extractWithOCR] for app-owned vault files. */
+    suspend fun extractWithOCRFromFile(file: File, maxPages: Int = 10, maxChars: Int = 10000): String {
+        val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        return extractWithOCRFromPfd(pfd, maxPages, maxChars)
+    }
+
+    private suspend fun extractWithOCRFromPfd(pfd: ParcelFileDescriptor, maxPages: Int, maxChars: Int): String {
         return try {
-            val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return "Could not open PDF"
             val renderer = PdfRenderer(pfd)
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val result = StringBuilder()
@@ -170,8 +211,29 @@ object PdfReader {
             if (text.isEmpty()) "⚠️ Could not extract text from this PDF. It may be encrypted or contain only images without readable text." else text
         } catch (e: Exception) {
             Log.e("PdfReader", "OCR extraction failed", e)
-            "Error reading PDF with OCR: ${'$'}{e.message}"
+            try { pfd.close() } catch (_: Exception) {}
+            "Error reading PDF with OCR: ${e.message}"
         }
+    }
+
+    /**
+     * Best-effort first-page text for heading-based PDF renaming: selectable-text
+     * extraction first (bounded to its opening characters — raw stream order is a
+     * page-order proxy for typical PDFs), falling back to OCR of page 1 only when
+     * the PDF has no usable text layer. Returns "" when neither yields text.
+     */
+    suspend fun firstPageText(context: Context, file: File): String {
+        val fromText = try {
+            extractTextFromBytes(file.readBytes())
+        } catch (e: Exception) {
+            Log.d("PdfReader", "First-page text extraction failed, trying OCR: ${e.message}")
+            "[OCR_NEEDED]"
+        }
+        if (fromText != "[OCR_NEEDED]" && !fromText.startsWith("Error")) {
+            return fromText.take(4_000)
+        }
+        val ocr = extractWithOCRFromFile(file, maxPages = 1, maxChars = 4_000)
+        return if (ocr.startsWith("⚠️") || ocr.startsWith("Error")) "" else ocr
     }
 
     fun getPageCount(context: Context, uri: Uri): Int {
@@ -182,6 +244,15 @@ object PdfReader {
             renderer.close()
             pfd.close()
             count
+        } catch (e: Exception) { 0 }
+    }
+
+    /** File-based twin of [getPageCount] for app-owned vault files. */
+    fun getPageCountFromFile(file: File): Int {
+        return try {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { it.pageCount }
+            }
         } catch (e: Exception) { 0 }
     }
 }
