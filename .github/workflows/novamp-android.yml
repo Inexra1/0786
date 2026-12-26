@@ -46,6 +46,14 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
 
+      - name: Run JVM unit tests
+        working-directory: android
+        env:
+          ANDROID_NDK_VERSION: "27.2.12479018"
+        run: |
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest \
+            -Pandroid.injected.build.abi=arm64-v8a
+
       - name: Build Novamp debug APK
         working-directory: android
         env:

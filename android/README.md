@@ -19,14 +19,14 @@ Novamp's recommended model for the Redmi Note 6 Pro (4 GB RAM) is **Qwen3 0.6B Q
 - In Novamp, choose **Host → Swift → Download**. The app downloads this model into its private model directory.
 - Only the Redmi host needs the model. A phone connecting to the Redmi over the same Wi-Fi network sends prompts to the host and does not download a copy.
 
-The download URL is also configured in `app/src/main/java/app/hushai/android/LLMEngine.kt`. The model binary is not stored in this Git repository; it is downloaded directly from the Hugging Face model repository. Review the model repository's licence and terms before redistribution.
+Model metadata (including download URLs) is catalogued in `app/src/main/java/app/hushai/android/ModelCatalog.kt`; `LLMEngine.kt` derives its downloadable-models map from it. The model binary is not stored in this Git repository; it is downloaded directly from the Hugging Face model repository. Review the model repository's licence and terms before redistribution.
 
 ## Build
 
 Use JDK 17, Android SDK platform 36 / extension 36.1, Android NDK 27.2.12479018, and CMake 3.22.1. From this directory:
 
 ```sh
-gradle --no-daemon :app:assembleDebug
+gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 ```
 
 The debug APK is generated at:
