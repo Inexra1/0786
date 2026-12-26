@@ -40,7 +40,7 @@ val MODELS = ModelCatalog.downloadable.associate { entry ->
         name = when (entry.id) { "swift" -> "Swift"; "smart" -> "Smart"; "genius" -> "Genius"; else -> entry.label },
         url = entry.downloadUrl,
         fileName = entry.filename,
-        sizeMB = entry.sizeMB
+        sizeMB = entry.sizeMb
     )
 }
 
