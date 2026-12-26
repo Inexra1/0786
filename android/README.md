@@ -35,6 +35,12 @@ The debug APK is generated at:
 
 GitHub Actions performs this build and uploads the APK as an artifact named `novamp-debug-apk`.
 
+The debug artifact is built so it is **directly installable on a phone** (Android 10 / API 29+)
+without `adb install -t`. `android/gradle.properties` sets
+`android.injected.testOnly=false`, which stops the debug APK from being marked as a
+test-only package by the `androidx.compose.ui.test.manifest` instrumentation injection. A
+CI step fails the build if the merged manifest ever declares `android:testOnly="true"`.
+
 ## Device compatibility
 
 - Minimum Android: 10 (API 29)
