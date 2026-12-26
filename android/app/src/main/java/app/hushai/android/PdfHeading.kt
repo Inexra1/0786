@@ -94,7 +94,10 @@ object PdfHeading {
 
     private fun sanitizeBase(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
-        val withoutExtension = stripExtension(raw)
+        // NOTE: no path-segment stripping here — a heading may legitimately contain
+        // '/' or ':' (e.g. "A/B: Test"), which the replace below turns into '_'.
+        // (Fallback *file names* are path-stripped by stripExtension before this.)
+        val withoutExtension = raw.replace(Regex("""\.[A-Za-z0-9]{1,6}$"""), "")
         val replaced = withoutExtension
             .replace(Regex("""[^A-Za-z0-9 _-]+"""), "_")
             .replace(Regex("""[_\s]+"""), "_")
